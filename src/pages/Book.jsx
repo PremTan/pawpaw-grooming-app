@@ -5,7 +5,7 @@ import { collection, addDoc, getDocs, onSnapshot, query, where, serverTimestamp,
 import { ADMIN_EMAIL, db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { PET_TYPES, DOG_BREEDS, CAT_BREEDS, BOOKING_STATUS, buildWhatsAppMessage } from '../utils/services'
-import { ArrowRight, Calendar, Clock, CheckCircle, ChevronLeft, Home, MessageCircle, Package as PackageIcon, PawPrint, Plus, Store, Tag, X, Check, ShieldAlert } from 'lucide-react'
+import { ArrowRight, Calendar, Clock, CheckCircle, ChevronLeft, Home, MessageCircle, Package as PackageIcon, PawPrint, Plus, Store, Tag, X, Check, ShieldAlert, Hourglass, IndianRupee } from 'lucide-react'
 import { format, addDays, startOfToday } from 'date-fns'
 import { fetchBookingSettings, getAvailabilityForDate, getBookingTypeLabel, getPaymentModeLabel, getCachedBookingSettings } from '../utils/bookingSettings'
 import { fetchBusinessInfo } from '../utils/businessInfo'
@@ -17,6 +17,7 @@ import {
   DEFAULT_SUPERCOIN_SETTINGS,
   fetchSuperCoinSettings,
   calculateMaxRedeemableCoins,
+  calculateCoinsEarned,
   redeemSuperCoins,
 } from '../utils/superCoins'
 
@@ -585,87 +586,233 @@ export default function Book() {
     }),
   }
 
-  if (done && bookingRef) return (
-    <div style={S.page}>
-      {bookingToast && (
-        <div style={{ position: 'fixed', top: '18px', right: '18px', zIndex: 1300 }}>
-          <Toast message={bookingToast} type="success" onClose={() => setBookingToast('')} />
-        </div>
-      )}
-      <div ref={bookingTopRef} className="book-page-wrap" style={{ ...S.wrap, textAlign: 'center' }}>
-        {/* Top Hero Section with Floating Paws & Check Badge */}
-        <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: '22px', paddingTop: '6px' }}>
-          {/* Subtle background floating paws */}
-          <div style={{ position: 'absolute', color: '#D6BA8F', opacity: 0.32, pointerEvents: 'none', zIndex: 1, top: '-2px', left: '20%', transform: 'rotate(-15deg)' }} aria-hidden="true">
-            <PawPrint size={32} />
-          </div>
-          <div style={{ position: 'absolute', color: '#D6BA8F', opacity: 0.32, pointerEvents: 'none', zIndex: 1, top: '-2px', right: '20%', transform: 'rotate(15deg)' }} aria-hidden="true">
-            <PawPrint size={32} />
-          </div>
-          <div style={{ position: 'absolute', color: '#D6BA8F', opacity: 0.22, pointerEvents: 'none', zIndex: 1, top: '55px', left: '4%', transform: 'rotate(-25deg)' }} aria-hidden="true">
-            <PawPrint size={24} />
-          </div>
-          <div style={{ position: 'absolute', color: '#D6BA8F', opacity: 0.22, pointerEvents: 'none', zIndex: 1, top: '60px', right: '4%', transform: 'rotate(25deg)' }} aria-hidden="true">
-            <PawPrint size={24} />
-          </div>
+  if (done && bookingRef) {
+    const rawCoins = calculateCoinsEarned(bookingRef?.estimatedTotal || totalAmount(), superCoinsSettings)
+    const fallbackCoins = Math.max(0, Math.round(((Number(bookingRef?.estimatedTotal || totalAmount()) || 0) * (superCoinsSettings?.earnPercentage || 5)) / 100))
+    const potentialCoins = rawCoins > 0 ? rawCoins : fallbackCoins
 
-          {/* Green Success Badge with Gold Sunburst Radiance */}
-          <div style={{ position: 'relative', width: '88px', height: '88px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', zIndex: 2 }}>
-            <svg style={{ position: 'absolute', width: '104px', height: '104px', top: '-8px', left: '-8px', pointerEvents: 'none' }} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <line x1="50" y1="4" x2="50" y2="13" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
-              <line x1="75" y1="14" x2="69" y2="22" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
-              <line x1="88" y1="36" x2="79" y2="40" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
-              <line x1="25" y1="14" x2="31" y2="22" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
-              <line x1="12" y1="36" x2="21" y2="40" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
-            </svg>
-
-            <div style={{ position: 'absolute', pointerEvents: 'none', opacity: 0.45, left: '-14px', top: '24px', transform: 'rotate(-20deg)' }} aria-hidden="true">
-              <PawPrint size={22} color="#DEC49C" />
+    return (
+      <div ref={bookingTopRef} style={{ background: 'var(--bg)', minHeight: '100vh', paddingTop: 'calc(var(--navbar-height, 70px) + 6px)', paddingBottom: '32px', paddingLeft: '10px', paddingRight: '10px', overflowX: 'hidden' }}>
+        {bookingToast && (
+          <div style={{ position: 'fixed', top: '18px', right: '18px', zIndex: 1300 }}>
+            <Toast message={bookingToast} type="success" onClose={() => setBookingToast('')} />
+          </div>
+        )}
+        <div style={{ maxWidth: '460px', margin: '0 auto', width: '100%', textAlign: 'center' }}>
+          {/* Top Hero Section with Floating Paws & Check Badge */}
+          <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: '8px', paddingTop: '0px' }}>
+            {/* Subtle background floating paws */}
+            <div style={{ position: 'absolute', color: '#D6BA8F', opacity: 0.28, pointerEvents: 'none', zIndex: 1, top: '-2px', left: '20%', transform: 'rotate(-15deg)' }} aria-hidden="true">
+              <PawPrint size={26} />
             </div>
-            <div style={{ position: 'absolute', pointerEvents: 'none', opacity: 0.45, right: '-14px', top: '24px', transform: 'rotate(20deg)' }} aria-hidden="true">
-              <PawPrint size={22} color="#DEC49C" />
+            <div style={{ position: 'absolute', color: '#D6BA8F', opacity: 0.28, pointerEvents: 'none', zIndex: 1, top: '-2px', right: '20%', transform: 'rotate(15deg)' }} aria-hidden="true">
+              <PawPrint size={26} />
             </div>
 
-            <div style={{ width: '72px', height: '72px', borderRadius: '50%', background: '#DCFCE7', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 16px rgba(22, 163, 74, 0.16)' }}>
-              <div style={{ width: '44px', height: '44px', borderRadius: '50%', border: '2.8px solid #16A34A', background: '#DCFCE7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Check size={26} strokeWidth={3.4} color="#16A34A" />
+            {/* Green Success Badge with Gold Sunburst Radiance */}
+            <div style={{ position: 'relative', width: '64px', height: '64px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 8px', zIndex: 2 }}>
+              <svg style={{ position: 'absolute', width: '78px', height: '78px', top: '-7px', left: '-7px', pointerEvents: 'none' }} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <line x1="50" y1="4" x2="50" y2="13" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
+                <line x1="75" y1="14" x2="69" y2="22" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
+                <line x1="88" y1="36" x2="79" y2="40" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
+                <line x1="25" y1="14" x2="31" y2="22" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
+                <line x1="12" y1="36" x2="21" y2="40" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
+              </svg>
+
+              <div style={{ position: 'absolute', pointerEvents: 'none', opacity: 0.45, left: '-12px', top: '18px', transform: 'rotate(-20deg)' }} aria-hidden="true">
+                <PawPrint size={18} color="#DEC49C" />
+              </div>
+              <div style={{ position: 'absolute', pointerEvents: 'none', opacity: 0.45, right: '-12px', top: '18px', transform: 'rotate(20deg)' }} aria-hidden="true">
+                <PawPrint size={18} color="#DEC49C" />
+              </div>
+
+              <div style={{ width: '52px', height: '52px', borderRadius: '50%', background: '#DCFCE7', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 14px rgba(22, 163, 74, 0.16)' }}>
+                <div style={{ width: '34px', height: '34px', borderRadius: '50%', border: '2.4px solid #16A34A', background: '#DCFCE7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Check size={18} strokeWidth={3.4} color="#16A34A" />
+                </div>
+              </div>
+            </div>
+
+            <h2 style={{ fontFamily: '"Playfair Display",serif', fontSize: '21px', fontWeight: 800, color: 'var(--text)', margin: '0 0 3px', textAlign: 'center', letterSpacing: '-0.2px' }}>Booking Request Sent!</h2>
+            <p style={{ color: 'var(--muted)', fontSize: '12px', margin: '0 auto 8px', lineHeight: 1.4, textAlign: 'center' }}>Your appointment request has been received. We'll confirm it shortly.</p>
+          </div>
+
+          {/* Booking Summary Card */}
+          <div style={{ background: 'var(--card)', border: '1.5px solid var(--border)', borderRadius: '16px', padding: '12px 14px 8px', margin: '8px auto 12px', boxShadow: '0 4px 20px rgba(0,0,0,0.04)', textAlign: 'left' }}>
+            {/* Card Header */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '8px', marginBottom: '2px', borderBottom: '1px solid var(--border)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ width: '26px', height: '26px', borderRadius: '7px', background: 'var(--accent-bg)', border: '1.2px solid var(--accent-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)' }}>
+                  <Calendar size={14} />
+                </div>
+                <span style={{ fontSize: '11.5px', fontWeight: 800, color: 'var(--accent)', letterSpacing: '0.8px', textTransform: 'uppercase' }}>
+                  BOOKING SUMMARY
+                </span>
+              </div>
+              <span style={{ background: 'var(--accent-bg)', border: '1.2px solid var(--accent-border)', color: 'var(--accent)', fontWeight: 800, fontSize: '11px', letterSpacing: '0.6px', padding: '2px 8px', borderRadius: '999px', whiteSpace: 'nowrap' }}>
+                #{bookingRef.id.slice(0, 8).toUpperCase()}
+              </span>
+            </div>
+
+            {/* 1. Pet Name */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                <div style={{ width: '26px', height: '26px', borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)', flexShrink: 0 }}>
+                  <PawPrint size={14} />
+                </div>
+                <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--muted)' }}>Pet Name</span>
+              </div>
+              <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', textAlign: 'right' }}>
+                {form.petName} ({form.petType})
+              </span>
+            </div>
+
+            {/* 2. Service */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                <div style={{ width: '26px', height: '26px', borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)', flexShrink: 0 }}>
+                  <PackageIcon size={14} />
+                </div>
+                <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--muted)' }}>Service</span>
+              </div>
+              <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', textAlign: 'right', maxWidth: '65%' }}>
+                {bookingLabel}
+              </span>
+            </div>
+
+            {/* 3. Visit Type */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                <div style={{ width: '26px', height: '26px', borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)', flexShrink: 0 }}>
+                  {form.bookingType === 'home' ? <Home size={14} /> : <Store size={14} />}
+                </div>
+                <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--muted)' }}>Visit Type</span>
+              </div>
+              <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', textAlign: 'right' }}>
+                {getBookingTypeLabel(form.bookingType)}
+              </span>
+            </div>
+
+            {/* 4. Date & Time */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                <div style={{ width: '26px', height: '26px', borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)', flexShrink: 0 }}>
+                  <Calendar size={14} />
+                </div>
+                <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--muted)' }}>Schedule</span>
+              </div>
+              <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', textAlign: 'right' }}>
+                {form.date} · {form.slot}
+              </span>
+            </div>
+
+            {/* 5. Visit Charge */}
+            {visitCharge() > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)', gap: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                  <div style={{ width: '26px', height: '26px', borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)', flexShrink: 0 }}>
+                    <Home size={14} />
+                  </div>
+                  <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--muted)' }}>Visit Charge</span>
+                </div>
+                <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', textAlign: 'right' }}>
+                  Rs {visitCharge()}
+                </span>
+              </div>
+            )}
+
+            {/* 6. SuperCoins Used */}
+            {bookingRef.superCoinsUsed > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)', gap: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                  <div style={{ width: '26px', height: '26px', borderRadius: '50%', background: '#FEF3C7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', flexShrink: 0 }}>
+                    🪙
+                  </div>
+                  <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--muted)' }}>SuperCoins Used</span>
+                </div>
+                <span style={{ fontSize: '12.5px', fontWeight: 800, color: '#D97706', textAlign: 'right' }}>
+                  {bookingRef.superCoinsUsed} coins (-Rs {bookingRef.superCoinsDiscount || bookingRef.superCoinsUsed})
+                </span>
+              </div>
+            )}
+
+            {/* 7. Est. Total */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                <div style={{ width: '26px', height: '26px', borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)', flexShrink: 0 }}>
+                  <IndianRupee size={14} strokeWidth={2.4} />
+                </div>
+                <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--muted)' }}>Est. Total</span>
+              </div>
+              <span style={{ fontSize: '17px', fontWeight: 800, color: 'var(--accent)', textAlign: 'right' }}>
+                {totalPrice()}
+              </span>
+            </div>
+
+            {/* 8. Cashback on Completion */}
+            {potentialCoins > 0 && (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '7px 10px',
+                margin: '6px 0',
+                background: 'linear-gradient(135deg, #FFFDF5 0%, #FEF9C3 100%)',
+                border: '1px solid #FDE68A',
+                borderRadius: '10px',
+                gap: '8px',
+                boxSizing: 'border-box',
+                width: '100%',
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flexShrink: 1 }}>
+                  <span style={{ fontSize: '13.5px', lineHeight: 1, flexShrink: 0 }}>🪙</span>
+                  <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#78350F', whiteSpace: 'nowrap' }}>
+                    Cashback on Completion
+                  </span>
+                </div>
+                <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#16A34A', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                  +{potentialCoins} SuperCoins
+                </span>
+              </div>
+            )}
+
+            {/* 9. Payment */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                <div style={{ width: '26px', height: '26px', borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)', flexShrink: 0 }}>
+                  <Tag size={14} />
+                </div>
+                <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--muted)' }}>Payment</span>
+              </div>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text)', textAlign: 'right' }}>
+                {getPaymentModeLabel(bookingRef.paymentMode || paymentMode)}
+              </span>
+            </div>
+
+            {/* 10. Status */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0 2px', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                <div style={{ width: '26px', height: '26px', borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)', flexShrink: 0 }}>
+                  <Hourglass size={14} />
+                </div>
+                <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--muted)' }}>Status</span>
+              </div>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', background: 'var(--accent-bg)', border: '1.2px solid var(--accent-border)', color: 'var(--accent)', padding: '4px 10px', borderRadius: '8px', fontSize: '11.5px', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                <Hourglass size={11} strokeWidth={2.5} />
+                <span>Pending Confirmation</span>
               </div>
             </div>
           </div>
 
-          <h2 style={{ fontFamily: '"Playfair Display",serif', fontSize: '24px', fontWeight: 800, color: 'var(--text)', marginBottom: '6px' }}>Booking Request Sent!</h2>
-          <p style={{ color: 'var(--muted)', fontSize: '13px', marginBottom: '16px' }}>Your appointment request has been received. We'll confirm it shortly.</p>
-        </div>
-
-        <div className="book-card-responsive" style={{ ...S.card, textAlign: 'left', marginBottom: '20px' }}>
-          {[
-            { label: 'Booking ID', value: `#${bookingRef.id.slice(0, 8).toUpperCase()}`, gold: true },
-            { label: 'Service', value: bookingLabel },
-            { label: 'Pet', value: `${form.petName} (${form.petType})` },
-            { label: 'Visit Type', value: getBookingTypeLabel(form.bookingType) },
-            { label: 'Date', value: form.date },
-            { label: 'Time', value: form.slot },
-            { label: 'Visit Charge', value: visitCharge() > 0 ? `Rs ${visitCharge()}` : null },
-            { label: 'SuperCoins Redeemed', value: bookingRef.superCoinsUsed > 0 ? `🪙 ${bookingRef.superCoinsUsed} coins (-Rs ${bookingRef.superCoinsDiscount || bookingRef.superCoinsUsed})` : null },
-            { label: 'Est. Total', value: totalPrice() },
-            { label: 'Payment', value: getPaymentModeLabel(bookingRef.paymentMode || paymentMode) },
-            { label: 'Address', value: form.bookingType === 'home' ? form.address : null },
-          ].filter(row => row.value).map(row => (
-            <div key={row.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
-              <span style={{ color: 'var(--muted)', fontSize: '13px', flexShrink: 0 }}>{row.label}</span>
-              <span style={{ color: row.gold ? 'var(--accent)' : 'var(--text)', fontSize: '13px', fontWeight: row.gold ? 800 : 600, fontFamily: row.gold ? '"DM Mono",monospace' : 'inherit', textAlign: 'right', wordBreak: 'break-word' }}>{row.value}</span>
-            </div>
-          ))}
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxWidth: '380px', margin: '0 auto', paddingBottom: '36px' }}>
-          <a href={whatsappLink} target="_blank" rel="noopener noreferrer" className="btn" style={{ background: '#25D366', color: '#fff', padding: '12px 20px', justifyContent: 'center', fontWeight: 700 }}><MessageCircle size={16} /> Send to WhatsApp</a>
-          <button onClick={() => navigate('/my-bookings')} className="btn btn-primary" style={{ padding: '12px 20px', justifyContent: 'center' }}>View My Bookings</button>
-          <button onClick={() => { setDone(false); setStep(1); setForm(p => ({ ...p, slot: '' })) }} className="btn btn-secondary" style={{ padding: '10px 20px', justifyContent: 'center' }}>Book Another</button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%', maxWidth: '420px', margin: '0 auto', paddingBottom: '24px' }}>
+            <a href={whatsappLink} target="_blank" rel="noopener noreferrer" className="btn" style={{ background: '#25D366', color: '#fff', padding: '10px 18px', height: '42px', borderRadius: '12px', justifyContent: 'center', fontWeight: 700, fontSize: '14px', boxSizing: 'border-box' }}><MessageCircle size={16} /> Send to WhatsApp</a>
+            <button onClick={() => navigate('/my-bookings')} className="btn btn-primary" style={{ padding: '10px 18px', height: '42px', borderRadius: '12px', justifyContent: 'center', fontSize: '14px', boxSizing: 'border-box' }}>View My Bookings</button>
+            <button onClick={() => { setDone(false); setStep(1); setForm(p => ({ ...p, slot: '' })) }} className="btn btn-secondary" style={{ padding: '6px 18px', height: '36px', borderRadius: '10px', justifyContent: 'center', fontSize: '13px', boxSizing: 'border-box' }}>Book Another</button>
+          </div>
         </div>
       </div>
-    </div>
-  )
+    )
+  }
 
   return (
     <div style={S.page}>

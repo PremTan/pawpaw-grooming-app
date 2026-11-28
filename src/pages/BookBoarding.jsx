@@ -44,6 +44,7 @@ import {
   DEFAULT_SUPERCOIN_SETTINGS,
   fetchSuperCoinSettings,
   calculateMaxRedeemableCoins,
+  calculateCoinsEarned,
   redeemSuperCoins,
 } from '../utils/superCoins'
 import { CAT_BREEDS, DOG_BREEDS, PET_TYPES } from '../utils/services'
@@ -646,7 +647,7 @@ export default function BookBoarding() {
     : '#'
 
   return (
-    <div className="boarding-flow-page">
+    <div className="boarding-flow-page" style={done && bookingRef ? { paddingTop: 'calc(var(--navbar-height, 70px) + 6px)', paddingBottom: '32px', paddingLeft: '10px', paddingRight: '10px' } : undefined}>
       {toastMessage && (
         <div style={{ position: 'fixed', top: '18px', right: '18px', zIndex: 1300 }}>
           <Toast message={toastMessage} type={toastType} onClose={() => setToastMessage('')} />
@@ -654,70 +655,74 @@ export default function BookBoarding() {
       )}
 
       {/* Success view */}
-      {done && bookingRef ? (
-        <div ref={bookingTopRef} className="boarding-flow-container boarding-success-page">
-          {/* Success Hero Header */}
-          <div className="boarding-success-hero">
-            {/* Soft decorative background paws */}
-            <div className="boarding-success-bg-paw paw-tl" aria-hidden="true">
-              <PawPrint size={32} />
-            </div>
-            <div className="boarding-success-bg-paw paw-tr" aria-hidden="true">
-              <PawPrint size={32} />
-            </div>
-            <div className="boarding-success-bg-paw paw-far-l" aria-hidden="true">
-              <PawPrint size={24} />
-            </div>
-            <div className="boarding-success-bg-paw paw-far-r" aria-hidden="true">
-              <PawPrint size={24} />
-            </div>
-
-            {/* Green Success Badge with Gold Sunburst Radiance */}
-            <div className="boarding-success-badge-wrap">
-              <svg className="boarding-sunburst-rays" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                <line x1="50" y1="4" x2="50" y2="13" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
-                <line x1="75" y1="14" x2="69" y2="22" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
-                <line x1="88" y1="36" x2="79" y2="40" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
-                <line x1="25" y1="14" x2="31" y2="22" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
-                <line x1="12" y1="36" x2="21" y2="40" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
-              </svg>
-
-              <div className="boarding-badge-paw badge-paw-left" aria-hidden="true">
-                <PawPrint size={22} color="#DEC49C" />
+      {done && bookingRef ? (() => {
+        const rawCoins = calculateCoinsEarned(finalBoardingTotal, superCoinsSettings)
+        const fallbackCoins = Math.max(0, Math.round(((Number(finalBoardingTotal) || 0) * (superCoinsSettings?.earnPercentage || 5)) / 100))
+        const potentialCoins = rawCoins > 0 ? rawCoins : fallbackCoins
+        return (
+          <div ref={bookingTopRef} className="boarding-flow-container boarding-success-page" style={{ padding: '0 2px 16px', maxWidth: '460px', margin: '0 auto' }}>
+            {/* Success Hero Header */}
+            <div className="boarding-success-hero" style={{ marginBottom: '8px', paddingTop: '0px' }}>
+              {/* Soft decorative background paws */}
+              <div className="boarding-success-bg-paw paw-tl" aria-hidden="true">
+                <PawPrint size={26} />
               </div>
-              <div className="boarding-badge-paw badge-paw-right" aria-hidden="true">
-                <PawPrint size={22} color="#DEC49C" />
+              <div className="boarding-success-bg-paw paw-tr" aria-hidden="true">
+                <PawPrint size={26} />
+              </div>
+              <div className="boarding-success-bg-paw paw-far-l" aria-hidden="true">
+                <PawPrint size={20} />
+              </div>
+              <div className="boarding-success-bg-paw paw-far-r" aria-hidden="true">
+                <PawPrint size={20} />
               </div>
 
-              <div className="boarding-success-circle-outer">
-                <div className="boarding-success-circle-inner">
-                  <Check size={26} strokeWidth={3.4} color="#16A34A" />
+              {/* Green Success Badge with Gold Sunburst Radiance */}
+              <div className="boarding-success-badge-wrap" style={{ width: '64px', height: '64px', margin: '0 auto 8px' }}>
+                <svg className="boarding-sunburst-rays" style={{ width: '78px', height: '78px', top: '-7px', left: '-7px' }} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <line x1="50" y1="4" x2="50" y2="13" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
+                  <line x1="75" y1="14" x2="69" y2="22" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
+                  <line x1="88" y1="36" x2="79" y2="40" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
+                  <line x1="25" y1="14" x2="31" y2="22" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
+                  <line x1="12" y1="36" x2="21" y2="40" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
+                </svg>
+
+                <div className="boarding-badge-paw badge-paw-left" aria-hidden="true">
+                  <PawPrint size={18} color="#DEC49C" />
+                </div>
+                <div className="boarding-badge-paw badge-paw-right" aria-hidden="true">
+                  <PawPrint size={18} color="#DEC49C" />
+                </div>
+
+                <div className="boarding-success-circle-outer" style={{ width: '52px', height: '52px' }}>
+                  <div className="boarding-success-circle-inner" style={{ width: '34px', height: '34px', borderWidth: '2.4px' }}>
+                    <Check size={18} strokeWidth={3.4} color="#16A34A" />
+                  </div>
                 </div>
               </div>
+
+              <h1 className="boarding-success-title" style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: '21px', fontWeight: 800, margin: '0 0 3px', letterSpacing: '-0.2px', textAlign: 'center' }}>
+                Boarding Request Submitted!
+              </h1>
+              <p className="boarding-success-subtitle" style={{ fontSize: '12px', lineHeight: 1.4, margin: '0 auto 8px', textAlign: 'center' }}>
+                Thank you! Your pet boarding request has been received. Our team will review your stay requirements and confirm your pet’s stay shortly.
+              </p>
             </div>
 
-            <h1 className="boarding-success-title">
-              Boarding Request Submitted!
-            </h1>
-            <p className="boarding-success-subtitle">
-              Thank you! Your pet boarding request has been received. Our team will review your stay requirements and confirm your pet’s stay shortly.
-            </p>
-          </div>
-
-          {/* Booking Summary Card */}
-          <div className="boarding-summary-card">
-            {/* Card Header */}
-            <div className="boarding-summary-card-header">
-              <div className="boarding-summary-header-left">
-                <div className="boarding-summary-header-icon">
-                  <Calendar size={17} color="#B8860B" />
+            {/* Booking Summary Card */}
+            <div className="boarding-summary-card" style={{ padding: '12px 14px 8px', margin: '8px auto 12px', borderRadius: '16px' }}>
+              {/* Card Header */}
+              <div className="boarding-summary-card-header">
+                <div className="boarding-summary-header-left">
+                  <div className="boarding-summary-header-icon">
+                    <Calendar size={17} color="#B8860B" />
+                  </div>
+                  <span className="boarding-summary-header-title">BOOKING SUMMARY</span>
                 </div>
-                <span className="boarding-summary-header-title">BOOKING SUMMARY</span>
+                <span className="boarding-summary-badge-id">
+                  #{bookingRef?.id ? bookingRef.id.slice(0, 8).toUpperCase() : 'DZGSFWKF'}
+                </span>
               </div>
-              <span className="boarding-summary-badge-id">
-                #{bookingRef?.id ? bookingRef.id.slice(0, 8).toUpperCase() : 'DZGSFWKF'}
-              </span>
-            </div>
 
             {/* 1. Pet Name */}
             <div className="boarding-summary-row">
@@ -804,7 +809,7 @@ export default function BookBoarding() {
                   <div className="boarding-row-icon-wrap" style={{ background: '#FEF3C7', color: '#D97706' }}>
                     <Coins size={15} />
                   </div>
-                  <span className="boarding-row-label">SuperCoins Redeemed</span>
+                  <span className="boarding-row-label">SuperCoins Used</span>
                 </div>
                 <span className="boarding-row-value" style={{ color: '#D97706', fontWeight: 700 }}>
                   🪙 {coinsToApply || bookingRef?.superCoinsUsed} coins (-₹{coinDiscount || bookingRef?.superCoinsDiscount || (coinsToApply || bookingRef?.superCoinsUsed)})
@@ -822,6 +827,31 @@ export default function BookBoarding() {
                 ₹{finalBoardingTotal}
               </span>
             </div>
+
+            {/* Cashback on Completion Row */}
+            {potentialCoins > 0 && (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '7px 10px',
+                margin: '6px 0',
+                background: 'linear-gradient(135deg, #FFFDF5 0%, #FEF9C3 100%)',
+                border: '1px solid #FDE68A',
+                borderRadius: '10px',
+                gap: '8px',
+                boxSizing: 'border-box',
+                width: '100%',
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flexShrink: 1 }}>
+                  <span style={{ fontSize: '13.5px', lineHeight: 1, flexShrink: 0 }}>🪙</span>
+                  <span style={{ fontWeight: 700, color: '#78350F', fontSize: '11.5px', whiteSpace: 'nowrap' }}>Cashback on Completion</span>
+                </div>
+                <span style={{ color: '#16A34A', fontWeight: 800, fontSize: '11.5px', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                  +{potentialCoins} SuperCoins
+                </span>
+              </div>
+            )}
 
             {/* 7. Food Plan */}
             <div className="boarding-summary-row align-top">
@@ -859,39 +889,42 @@ export default function BookBoarding() {
           </div>
 
           {/* Action Buttons */}
-          <div className="boarding-success-action-group">
+          <div className="boarding-success-action-group" style={{ gap: '10px', maxWidth: '380px' }}>
             <a
               href={whatsappLink}
               target="_blank"
               rel="noopener noreferrer"
               className="boarding-btn-primary-whatsapp"
+              style={{ height: '44px', fontSize: '14px' }}
             >
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.888 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L0 24l6.335-1.662c1.746.953 3.71 1.456 5.711 1.457h.004c6.554 0 11.89-5.335 11.893-11.893a11.82 11.82 0 00-3.483-8.413z" />
               </svg>
               <span>Send Details to WhatsApp</span>
-              <ArrowRight size={18} strokeWidth={2.4} style={{ marginLeft: 2 }} />
+              <ArrowRight size={16} strokeWidth={2.4} style={{ marginLeft: 2 }} />
             </a>
 
             <button
               type="button"
               onClick={() => navigate('/my-bookings?tab=boarding', { state: { tab: 'boarding', domainTab: 'boarding' } })}
               className="boarding-btn-secondary-bookings"
+              style={{ height: '44px', fontSize: '14px' }}
             >
               <span>View My Bookings</span>
-              <ArrowRight size={18} strokeWidth={2.4} style={{ marginLeft: 2 }} />
+              <ArrowRight size={16} strokeWidth={2.4} style={{ marginLeft: 2 }} />
             </button>
 
             <button
               type="button"
               onClick={() => { setDone(false); setStep(1) }}
               className="boarding-btn-tertiary-link"
+              style={{ height: '38px', fontSize: '13px' }}
             >
               Book Another Stay
             </button>
           </div>
         </div>
-      ) : (
+      )})() : (
         <div ref={bookingTopRef} className="boarding-flow-container">
           {/* Dynamic Step Title */}
           <h1 className="boarding-heading">
@@ -2617,6 +2650,10 @@ export default function BookBoarding() {
           padding: 13px 0;
           border-bottom: 1px solid #F6F0E7;
           gap: 14px;
+        }
+
+        .boarding-success-page .boarding-summary-row {
+          padding: 8px 0;
         }
 
         .boarding-summary-row:last-child {
