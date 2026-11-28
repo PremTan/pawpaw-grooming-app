@@ -53,11 +53,28 @@ export default function AdminSuperCoins() {
   const handleSave = async () => {
     setSaving(true)
     try {
-      await saveSuperCoinSettings(db, settings)
+      const cleanSettings = {
+        ...settings,
+        maxRedeemPercentage: Math.max(1, Math.min(100, Number(settings.maxRedeemPercentage) || 100)),
+        coinValueInRupees: Math.max(0.01, Number(settings.coinValueInRupees) || 1),
+        minCoinsToRedeem: Math.max(0, Number(settings.minCoinsToRedeem) || 0),
+        maxRedeemPerBooking: Math.max(1, Number(settings.maxRedeemPerBooking) || 10000),
+        earnPercentage: Math.max(0, Math.min(100, Number(settings.earnPercentage) || 5)),
+        minBookingAmountToEarn: Math.max(0, Number(settings.minBookingAmountToEarn) || 0),
+        maxEarnPerBooking: Math.max(1, Number(settings.maxEarnPerBooking) || 500),
+        tiers: {
+          silverThreshold: Math.max(1, Number(settings.tiers?.silverThreshold) || 5),
+          silverMultiplier: Math.max(1, Number(settings.tiers?.silverMultiplier) || 1.2),
+          goldThreshold: Math.max(2, Number(settings.tiers?.goldThreshold) || 15),
+          goldMultiplier: Math.max(1, Number(settings.tiers?.goldMultiplier) || 1.5),
+        },
+      }
+      setSettings(cleanSettings)
+      await saveSuperCoinSettings(db, cleanSettings)
       setToastType('success')
       setToastMessage(
-        settings.enabled
-          ? `Saved: SuperCoins loyalty settings updated successfully (Max ${settings.maxRedeemPercentage}% discount cap).`
+        cleanSettings.enabled
+          ? `Saved: SuperCoins loyalty settings updated successfully (Max ${cleanSettings.maxRedeemPercentage}% discount cap).`
           : 'Saved: SuperCoins loyalty program disabled.'
       )
     } catch (err) {
@@ -275,10 +292,16 @@ export default function AdminSuperCoins() {
                 type="number"
                 min="1"
                 max="100"
-                value={settings.maxRedeemPercentage}
+                value={settings.maxRedeemPercentage !== undefined && settings.maxRedeemPercentage !== null ? settings.maxRedeemPercentage : ''}
                 onChange={e => {
-                  const val = Math.max(1, Math.min(100, Number(e.target.value) || 1))
-                  setSettings(p => ({ ...p, maxRedeemPercentage: val }))
+                  const val = e.target.value
+                  setSettings(p => ({ ...p, maxRedeemPercentage: val === '' ? '' : Number(val) }))
+                }}
+                onBlur={() => {
+                  setSettings(p => ({
+                    ...p,
+                    maxRedeemPercentage: p.maxRedeemPercentage === '' ? 100 : Math.max(1, Math.min(100, Number(p.maxRedeemPercentage)))
+                  }))
                 }}
                 style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--text)', fontWeight: 800, fontSize: '14px', boxSizing: 'border-box' }}
               />
@@ -298,10 +321,19 @@ export default function AdminSuperCoins() {
               <span style={{ fontWeight: 800, fontSize: '15px', color: '#D97706' }}>₹</span>
               <input
                 type="number"
-                min="0.1"
+                min="0.01"
                 step="0.1"
-                value={settings.coinValueInRupees}
-                onChange={e => setSettings(p => ({ ...p, coinValueInRupees: Math.max(0.1, Number(e.target.value) || 1) }))}
+                value={settings.coinValueInRupees !== undefined && settings.coinValueInRupees !== null ? settings.coinValueInRupees : ''}
+                onChange={e => {
+                  const val = e.target.value
+                  setSettings(p => ({ ...p, coinValueInRupees: val === '' ? '' : val }))
+                }}
+                onBlur={() => {
+                  setSettings(p => ({
+                    ...p,
+                    coinValueInRupees: p.coinValueInRupees === '' ? 1 : Math.max(0.01, Number(p.coinValueInRupees))
+                  }))
+                }}
                 style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--text)', fontWeight: 800, fontSize: '14px', boxSizing: 'border-box' }}
               />
             </div>
@@ -318,8 +350,17 @@ export default function AdminSuperCoins() {
             <input
               type="number"
               min="0"
-              value={settings.minCoinsToRedeem}
-              onChange={e => setSettings(p => ({ ...p, minCoinsToRedeem: Math.max(0, Number(e.target.value) || 0) }))}
+              value={settings.minCoinsToRedeem !== undefined && settings.minCoinsToRedeem !== null ? settings.minCoinsToRedeem : ''}
+              onChange={e => {
+                const val = e.target.value
+                setSettings(p => ({ ...p, minCoinsToRedeem: val === '' ? '' : Number(val) }))
+              }}
+              onBlur={() => {
+                setSettings(p => ({
+                  ...p,
+                  minCoinsToRedeem: p.minCoinsToRedeem === '' ? 0 : Math.max(0, Number(p.minCoinsToRedeem))
+                }))
+              }}
               style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--text)', fontWeight: 800, fontSize: '14px', boxSizing: 'border-box' }}
             />
             <span style={{ fontSize: '11px', color: 'var(--muted)', display: 'block', marginTop: '4px' }}>
@@ -334,9 +375,18 @@ export default function AdminSuperCoins() {
             </label>
             <input
               type="number"
-              min="10"
-              value={settings.maxRedeemPerBooking}
-              onChange={e => setSettings(p => ({ ...p, maxRedeemPerBooking: Math.max(10, Number(e.target.value) || 500) }))}
+              min="1"
+              value={settings.maxRedeemPerBooking !== undefined && settings.maxRedeemPerBooking !== null ? settings.maxRedeemPerBooking : ''}
+              onChange={e => {
+                const val = e.target.value
+                setSettings(p => ({ ...p, maxRedeemPerBooking: val === '' ? '' : Number(val) }))
+              }}
+              onBlur={() => {
+                setSettings(p => ({
+                  ...p,
+                  maxRedeemPerBooking: p.maxRedeemPerBooking === '' ? 10000 : Math.max(1, Number(p.maxRedeemPerBooking))
+                }))
+              }}
               style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--text)', fontWeight: 800, fontSize: '14px', boxSizing: 'border-box' }}
             />
             <span style={{ fontSize: '11px', color: 'var(--muted)', display: 'block', marginTop: '4px' }}>
@@ -384,8 +434,17 @@ export default function AdminSuperCoins() {
                 type="number"
                 min="0"
                 max="50"
-                value={settings.earnPercentage}
-                onChange={e => setSettings(p => ({ ...p, earnPercentage: Math.max(0, Math.min(50, Number(e.target.value) || 0)) }))}
+                value={settings.earnPercentage !== undefined && settings.earnPercentage !== null ? settings.earnPercentage : ''}
+                onChange={e => {
+                  const val = e.target.value
+                  setSettings(p => ({ ...p, earnPercentage: val === '' ? '' : Number(val) }))
+                }}
+                onBlur={() => {
+                  setSettings(p => ({
+                    ...p,
+                    earnPercentage: p.earnPercentage === '' ? 5 : Math.max(0, Math.min(50, Number(p.earnPercentage)))
+                  }))
+                }}
                 style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--text)', fontWeight: 800, fontSize: '14px', boxSizing: 'border-box' }}
               />
               <span style={{ fontWeight: 800, fontSize: '15px', color: '#D97706' }}>%</span>
@@ -403,8 +462,17 @@ export default function AdminSuperCoins() {
             <input
               type="number"
               min="0"
-              value={settings.minBookingAmountToEarn}
-              onChange={e => setSettings(p => ({ ...p, minBookingAmountToEarn: Math.max(0, Number(e.target.value) || 0) }))}
+              value={settings.minBookingAmountToEarn !== undefined && settings.minBookingAmountToEarn !== null ? settings.minBookingAmountToEarn : ''}
+              onChange={e => {
+                const val = e.target.value
+                setSettings(p => ({ ...p, minBookingAmountToEarn: val === '' ? '' : Number(val) }))
+              }}
+              onBlur={() => {
+                setSettings(p => ({
+                  ...p,
+                  minBookingAmountToEarn: p.minBookingAmountToEarn === '' ? 0 : Math.max(0, Number(p.minBookingAmountToEarn))
+                }))
+              }}
               style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--text)', fontWeight: 800, fontSize: '14px', boxSizing: 'border-box' }}
             />
             <span style={{ fontSize: '11px', color: 'var(--muted)', display: 'block', marginTop: '4px' }}>
@@ -419,9 +487,18 @@ export default function AdminSuperCoins() {
             </label>
             <input
               type="number"
-              min="10"
-              value={settings.maxEarnPerBooking}
-              onChange={e => setSettings(p => ({ ...p, maxEarnPerBooking: Math.max(10, Number(e.target.value) || 500) }))}
+              min="1"
+              value={settings.maxEarnPerBooking !== undefined && settings.maxEarnPerBooking !== null ? settings.maxEarnPerBooking : ''}
+              onChange={e => {
+                const val = e.target.value
+                setSettings(p => ({ ...p, maxEarnPerBooking: val === '' ? '' : Number(val) }))
+              }}
+              onBlur={() => {
+                setSettings(p => ({
+                  ...p,
+                  maxEarnPerBooking: p.maxEarnPerBooking === '' ? 500 : Math.max(1, Number(p.maxEarnPerBooking))
+                }))
+              }}
               style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--text)', fontWeight: 800, fontSize: '14px', boxSizing: 'border-box' }}
             />
             <span style={{ fontSize: '11px', color: 'var(--muted)', display: 'block', marginTop: '4px' }}>
@@ -545,8 +622,20 @@ export default function AdminSuperCoins() {
               <input
                 type="number"
                 min="1"
-                value={settings.tiers?.silverThreshold || 5}
-                onChange={e => setSettings(p => ({ ...p, tiers: { ...p.tiers, silverThreshold: Math.max(1, Number(e.target.value) || 5) } }))}
+                value={settings.tiers?.silverThreshold !== undefined && settings.tiers?.silverThreshold !== null ? settings.tiers.silverThreshold : ''}
+                onChange={e => {
+                  const val = e.target.value
+                  setSettings(p => ({ ...p, tiers: { ...p.tiers, silverThreshold: val === '' ? '' : Number(val) } }))
+                }}
+                onBlur={() => {
+                  setSettings(p => ({
+                    ...p,
+                    tiers: {
+                      ...p.tiers,
+                      silverThreshold: p.tiers?.silverThreshold === '' ? 5 : Math.max(1, Number(p.tiers?.silverThreshold))
+                    }
+                  }))
+                }}
                 style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--text)', fontWeight: 800, boxSizing: 'border-box' }}
               />
             </div>
@@ -556,8 +645,20 @@ export default function AdminSuperCoins() {
                 type="number"
                 step="0.1"
                 min="1"
-                value={settings.tiers?.silverMultiplier || 1.2}
-                onChange={e => setSettings(p => ({ ...p, tiers: { ...p.tiers, silverMultiplier: Math.max(1, Number(e.target.value) || 1.2) } }))}
+                value={settings.tiers?.silverMultiplier !== undefined && settings.tiers?.silverMultiplier !== null ? settings.tiers.silverMultiplier : ''}
+                onChange={e => {
+                  const val = e.target.value
+                  setSettings(p => ({ ...p, tiers: { ...p.tiers, silverMultiplier: val === '' ? '' : val } }))
+                }}
+                onBlur={() => {
+                  setSettings(p => ({
+                    ...p,
+                    tiers: {
+                      ...p.tiers,
+                      silverMultiplier: p.tiers?.silverMultiplier === '' ? 1.2 : Math.max(1, Number(p.tiers?.silverMultiplier))
+                    }
+                  }))
+                }}
                 style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--text)', fontWeight: 800, boxSizing: 'border-box' }}
               />
             </div>
@@ -574,8 +675,20 @@ export default function AdminSuperCoins() {
               <input
                 type="number"
                 min="2"
-                value={settings.tiers?.goldThreshold || 15}
-                onChange={e => setSettings(p => ({ ...p, tiers: { ...p.tiers, goldThreshold: Math.max(2, Number(e.target.value) || 15) } }))}
+                value={settings.tiers?.goldThreshold !== undefined && settings.tiers?.goldThreshold !== null ? settings.tiers.goldThreshold : ''}
+                onChange={e => {
+                  const val = e.target.value
+                  setSettings(p => ({ ...p, tiers: { ...p.tiers, goldThreshold: val === '' ? '' : Number(val) } }))
+                }}
+                onBlur={() => {
+                  setSettings(p => ({
+                    ...p,
+                    tiers: {
+                      ...p.tiers,
+                      goldThreshold: p.tiers?.goldThreshold === '' ? 15 : Math.max(2, Number(p.tiers?.goldThreshold))
+                    }
+                  }))
+                }}
                 style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--text)', fontWeight: 800, boxSizing: 'border-box' }}
               />
             </div>
@@ -585,8 +698,20 @@ export default function AdminSuperCoins() {
                 type="number"
                 step="0.1"
                 min="1"
-                value={settings.tiers?.goldMultiplier || 1.5}
-                onChange={e => setSettings(p => ({ ...p, tiers: { ...p.tiers, goldMultiplier: Math.max(1, Number(e.target.value) || 1.5) } }))}
+                value={settings.tiers?.goldMultiplier !== undefined && settings.tiers?.goldMultiplier !== null ? settings.tiers.goldMultiplier : ''}
+                onChange={e => {
+                  const val = e.target.value
+                  setSettings(p => ({ ...p, tiers: { ...p.tiers, goldMultiplier: val === '' ? '' : val } }))
+                }}
+                onBlur={() => {
+                  setSettings(p => ({
+                    ...p,
+                    tiers: {
+                      ...p.tiers,
+                      goldMultiplier: p.tiers?.goldMultiplier === '' ? 1.5 : Math.max(1, Number(p.tiers?.goldMultiplier))
+                    }
+                  }))
+                }}
                 style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--text)', fontWeight: 800, boxSizing: 'border-box' }}
               />
             </div>
