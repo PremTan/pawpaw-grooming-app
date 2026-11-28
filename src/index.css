@@ -1743,10 +1743,16 @@
     background: rgba(34,197,94,0.14);
   }
   .slot-btn.selected {
-    border-color: var(--accent);
-    background: var(--accent-bg);
-    color: var(--accent);
+    border-color: #15803d;
+    background: #16a34a;
+    color: #ffffff;
     font-weight: 800;
+    box-shadow: 0 2px 8px rgba(22, 163, 74, 0.35);
+  }
+  .slot-btn.selected:hover:not(:disabled) {
+    border-color: #15803d;
+    background: #15803d;
+    color: #ffffff;
   }
   .slot-btn:disabled,
   .slot-btn-past,
@@ -13888,97 +13894,102 @@ img.admin-customer-avatar { display: block; object-fit: cover; }
 .book-hero-paw-three { right: 62px; top: 34px; transform: rotate(18deg); }
 
 .book-service-panel {
-  margin-top: 18px;
-  border: 1px solid rgba(34, 25, 12, 0.09);
-  border-radius: 20px;
-  background: #fff;
-  box-shadow: 0 14px 38px rgba(31, 24, 12, 0.08);
-  padding: 28px 26px 30px;
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.04);
+  padding: 16px 14px 18px;
 }
 
 .book-section-head {
-  margin-bottom: 14px;
+  margin-bottom: 10px;
 }
 
 .book-section-head h2 {
-  color: #11100e;
-  font-size: 17px;
+  color: var(--text);
+  font-size: 15.5px;
   line-height: 1.25;
   font-weight: 800;
-  margin: 0 0 3px;
-  letter-spacing: 0;
+  margin: 0 0 2px;
+  letter-spacing: -0.2px;
 }
 
 .book-section-head p {
-  color: #777068;
-  font-size: 12.5px;
+  color: var(--muted);
+  font-size: 11.5px;
   line-height: 1.35;
   margin: 0;
 }
 
 .book-section-head-compact {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
 .book-section-head-compact h2 {
-  font-size: 16.5px;
+  font-size: 14.5px;
 }
 
 .book-service-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 10px;
 }
 
 .book-package-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 14px;
+  gap: 10px;
 }
 
 .book-packages-section {
-  margin-top: 26px;
+  margin-top: 16px;
 }
 
 .book-selection-card {
   position: relative;
-  display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  min-height: 128px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-height: 100px;
   width: 100%;
-  border: 1.5px solid rgba(31, 24, 12, 0.09);
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 7px 18px rgba(31, 24, 12, 0.08);
-  color: #11100e;
+  box-sizing: border-box;
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
+  color: var(--text);
   cursor: pointer;
   text-align: left;
-  padding: 18px 44px 18px 12px;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease, background-color 0.18s ease;
+  padding: 10px 10px 10px 10px;
+  transition: all 0.18s ease;
 }
 
 .book-selection-card:hover {
-  border-color: rgba(212, 175, 55, 0.42);
-  box-shadow: 0 11px 24px rgba(31, 24, 12, 0.12);
+  border-color: var(--accent);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
   transform: translateY(-1px);
 }
 
 .book-selection-card.selected {
-  border-color: rgba(212, 175, 55, 0.72);
-  background: #fffdf7;
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  box-shadow: 0 3px 12px var(--accent-bg);
 }
 
 .book-package-card {
-  grid-template-columns: 76px minmax(0, 1fr);
-  min-height: 104px;
-  padding: 17px 52px 17px 14px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: auto;
+  padding: 10px 38px 10px 10px;
 }
 
 .book-selection-icon {
-  width: 62px;
-  height: 62px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   background: var(--service-pastel, #fff4cf);
   display: inline-flex;
@@ -13986,20 +13997,35 @@ img.admin-customer-avatar { display: block; object-fit: cover; }
   justify-content: center;
   overflow: hidden;
   flex-shrink: 0;
+  margin-bottom: 6px;
+}
+
+.book-package-card .book-selection-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  margin-bottom: 0;
 }
 
 .book-selection-icon-image {
   display: block;
-  width: 44px;
-  height: 44px;
+  width: 28px;
+  height: 28px;
   object-fit: contain;
   filter: none;
   opacity: 1;
   mix-blend-mode: normal;
 }
 
+.book-package-card .book-selection-icon-image {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
 .book-selection-fallback-icon {
-  color: #a77d0b;
+  color: var(--accent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -14007,57 +14033,66 @@ img.admin-customer-avatar { display: block; object-fit: cover; }
 
 .book-selection-copy {
   min-width: 0;
-  padding-right: 2px;
+  width: 100%;
 }
 
 .book-selection-copy strong {
   display: block;
-  color: #11100e;
-  font-size: 17px;
-  line-height: 1.22;
-  font-weight: 800;
-  margin-bottom: 9px;
-  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.25;
+  font-weight: 700;
+  margin-bottom: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .book-selection-copy small {
   display: block;
-  color: #7f776f;
-  font-size: 13px;
-  line-height: 1.3;
-  margin: -4px 0 8px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.25;
+  margin: 0 0 2px;
 }
 
 .book-selection-copy span {
   display: block;
-  color: #8a6a12;
+  color: #b45309;
   font-family: 'DM Sans', sans-serif;
-  font-size: 16px;
-  line-height: 1.35;
+  font-size: 13px;
+  line-height: 1.3;
   font-weight: 800;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  white-space: nowrap;
 }
 
 .book-card-checkbox {
   position: absolute;
-  top: 18px;
-  right: 15px;
-  width: 27px;
-  height: 27px;
-  border: 2px solid #d9d5ce;
-  border-radius: 7px;
-  background: #fff;
-  color: #11100e;
+  top: 9px;
+  right: 9px;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid #d1d5db;
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+  transition: all 0.18s ease;
+}
+
+.book-package-card .book-card-checkbox {
+  top: 50%;
+  transform: translateY(-50%);
+  right: 10px;
 }
 
 .book-selection-card.selected .book-card-checkbox {
-  border-color: #d4af37;
-  background: #d4af37;
-  color: #11100e;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #000;
 }
 
 .book-sticky-continue {
@@ -14129,52 +14164,51 @@ img.admin-customer-avatar { display: block; object-fit: cover; }
   .book-hero-paw-three { right: 46px; top: 31px; }
 
   .book-service-panel {
-    padding: 25px 24px 28px;
+    padding: 14px 12px 16px;
   }
 
   .book-service-grid {
-    gap: 14px 12px;
+    gap: 9px;
   }
 
   .book-selection-card {
-    grid-template-columns: 66px minmax(0, 1fr);
-    gap: 10px;
-    min-height: 132px;
-    padding: 17px 39px 17px 10px;
+    min-height: 94px;
+    padding: 9px 8px;
   }
 
   .book-package-card {
-    grid-template-columns: 72px minmax(0, 1fr);
-    min-height: 108px;
-    padding-right: 48px;
+    padding: 8px 36px 8px 8px;
+    min-height: auto;
   }
 
   .book-selection-icon {
-    width: 58px;
-    height: 58px;
+    width: 38px;
+    height: 38px;
   }
 
   .book-selection-icon-image {
-    width: 41px;
-    height: 41px;
+    width: 26px;
+    height: 26px;
   }
 
   .book-selection-copy strong {
-    font-size: 16px;
+    font-size: 13px;
   }
 
   .book-selection-copy span {
-    font-size: 15px;
+    font-size: 12.5px;
   }
 
   .book-card-checkbox {
-    top: 17px;
-    right: 12px;
+    top: 8px;
+    right: 8px;
+    width: 19px;
+    height: 19px;
   }
 
   .book-sticky-continue-btn {
-    min-height: 60px;
-    font-size: 22px;
+    min-height: 52px;
+    font-size: 18px;
   }
 }
 
@@ -14189,38 +14223,48 @@ img.admin-customer-avatar { display: block; object-fit: cover; }
   }
 
   .book-service-panel {
-    padding-left: 18px;
-    padding-right: 18px;
+    padding: 12px 10px 14px;
   }
 
   .book-service-grid {
-    gap: 12px;
+    gap: 8px;
   }
 
   .book-selection-card {
-    grid-template-columns: 1fr;
-    align-content: start;
-    min-height: 148px;
-    padding: 16px 38px 15px 12px;
+    min-height: 90px;
+    padding: 8px 8px 8px 8px;
   }
 
   .book-package-card {
-    grid-template-columns: 62px minmax(0, 1fr);
-    min-height: 104px;
+    padding: 8px 34px 8px 8px;
+    min-height: auto;
   }
 
   .book-selection-icon {
-    width: 56px;
-    height: 56px;
+    width: 36px;
+    height: 36px;
+    margin-bottom: 4px;
+  }
+
+  .book-selection-icon-image {
+    width: 24px;
+    height: 24px;
   }
 
   .book-selection-copy strong {
-    font-size: 15px;
-    margin-bottom: 7px;
+    font-size: 12.5px;
+    margin-bottom: 2px;
   }
 
   .book-selection-copy span {
-    font-size: 14px;
+    font-size: 12px;
+  }
+
+  .book-card-checkbox {
+    top: 7px;
+    right: 7px;
+    width: 18px;
+    height: 18px;
   }
 }
 
@@ -14233,11 +14277,23 @@ img.admin-customer-avatar { display: block; object-fit: cover; }
 }
 .book-slot-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 .book-slot-grid .slot-btn {
   white-space: nowrap;
+}
+.book-slot-grid .slot-btn.selected {
+  border-color: #15803d !important;
+  background: #16a34a !important;
+  color: #ffffff !important;
+  font-weight: 800 !important;
+  box-shadow: 0 2px 8px rgba(22, 163, 74, 0.35);
+}
+.book-slot-grid .slot-btn.selected:hover:not(:disabled) {
+  border-color: #15803d !important;
+  background: #15803d !important;
+  color: #ffffff !important;
 }
 
 @media (max-width: 640px) {
@@ -14285,37 +14341,6 @@ img.admin-customer-avatar { display: block; object-fit: cover; }
   word-break: normal;
 }
 
-.book-panel-continue-btn {
-  width: 100%;
-  min-height: 48px;
-  margin-top: 28px;
-  border: 0;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #e7ae12 0%, #efd077 52%, #d7a936 100%);
-  color: #11100e;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-family: 'DM Sans', sans-serif;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  box-shadow: 0 12px 30px rgba(165, 118, 18, 0.18);
-  transition: transform 0.18s ease, filter 0.18s ease, opacity 0.18s ease;
-}
-
-.book-panel-continue-btn:hover:not(:disabled) {
-  transform: translateY(-1px);
-  filter: brightness(1.03);
-}
-
-.book-panel-continue-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.48;
-  transform: none;
-}
-
 @media (max-width: 640px) {
   .book-appointment-hero {
     min-height: auto;
@@ -14323,12 +14348,7 @@ img.admin-customer-avatar { display: block; object-fit: cover; }
   }
 
   .book-selection-copy span {
-    font-size: 14px;
-  }
-
-  .book-panel-continue-btn {
-    min-height: 48px;
-    font-size: 14px;
+    font-size: 12.5px;
   }
 }
 
@@ -14346,34 +14366,36 @@ img.admin-customer-avatar { display: block; object-fit: cover; }
   }
 
   .book-selection-copy span {
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .book-package-card .book-selection-copy span {
-    font-size: 14px;
+    font-size: 12.5px;
   }
 }
 
 .book-estimate-card {
   background: var(--accent-bg);
   border: 1px solid var(--accent-border);
-  border-radius: 12px;
-  padding: 14px 16px;
-  margin-top: 22px;
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin-top: 14px;
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
 
 .book-estimate-card span {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .book-estimate-card strong {
   color: var(--accent);
   font-family: 'DM Mono', monospace;
-  font-size: 16px;
+  font-size: 14.5px;
   font-weight: 800;
   text-align: right;
 }

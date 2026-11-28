@@ -910,7 +910,7 @@ export default function Book() {
                           <span>{s.price}</span>
                         </div>
                         <div className="book-card-checkbox" aria-hidden="true">
-                          {sel && <CheckCircle size={15} />}
+                          {sel && <Check size={12} strokeWidth={3.5} />}
                         </div>
                       </button>
                     )
@@ -945,7 +945,7 @@ export default function Book() {
                               {(pkg.iconImageUrl || pkg.imageUrl || pkg.image) ? (
                                 <img className="book-selection-icon-image" src={pkg.iconImageUrl || pkg.imageUrl || pkg.image} alt="" loading="lazy" />
                               ) : (
-                                <span className="book-selection-fallback-icon"><PackageIcon size={28} /></span>
+                                <span className="book-selection-fallback-icon"><PackageIcon size={24} /></span>
                               )}
                             </div>
                             <div className="book-selection-copy">
@@ -954,7 +954,7 @@ export default function Book() {
                               <span>{pkg.priceRange || (pkg.price ? `Rs ${pkg.price}` : '')}</span>
                             </div>
                             <div className="book-card-checkbox" aria-hidden="true">
-                              {sel && <CheckCircle size={15} />}
+                              {sel && <Check size={12} strokeWidth={3.5} />}
                             </div>
                           </button>
                         )
@@ -971,6 +971,7 @@ export default function Book() {
                 )}
 
                 <button
+                  type="button"
                   onClick={() => {
                     if (isFacilityClosed) {
                       alert(bookingSettings?.emergencyNotice || 'Our facility is temporarily closed for online bookings.')
@@ -979,10 +980,27 @@ export default function Book() {
                     setStep(2)
                   }}
                   disabled={selectedServices.length === 0 && selectedPackages.length === 0}
-                  className="book-panel-continue-btn"
-                  style={isFacilityClosed ? { opacity: 0.6 } : undefined}
+                  className="btn btn-primary"
+                  style={{
+                    width: '100%',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    marginTop: '18px',
+                    height: '44px',
+                    fontSize: '14.5px',
+                    fontWeight: 700,
+                    borderRadius: '12px',
+                    boxSizing: 'border-box',
+                    ...(isFacilityClosed ? { opacity: 0.6, cursor: 'not-allowed' } : {}),
+                  }}
                 >
-                  {isFacilityClosed ? (bookingSettings?.buttonLabel || 'Grooming Temporarily Paused') : <>Continue <ArrowRight size={22} /></>}
+                  {isFacilityClosed ? (
+                    bookingSettings?.buttonLabel || 'Grooming Temporarily Paused'
+                  ) : (
+                    <>
+                      Continue <ArrowRight size={16} />
+                    </>
+                  )}
                 </button>
               </section>
             </div>
@@ -1308,24 +1326,103 @@ export default function Book() {
                   </div>
                 ) : (
                   <>
-                    <div className="book-slot-grid" style={{ marginTop: '8px' }}>
+                    <div className="book-slot-grid" style={{ marginTop: '8px', display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px' }}>
                       {availableSlots.map(slot => {
                         const isPast = isToday && !isFutureSlotForDate(form.date, slot)
                         const isBooked = bookedSlots.includes(slot)
                         const isBlocked = blockedDateSlots.includes(slot)
                         const isFull = isBooked
                         const disabled = isPast || isFull || isBlocked
+                        const isSelected = form.slot === slot
                         return (
                           <button
                             key={slot}
+                            type="button"
                             disabled={disabled}
                             onClick={() => {
                               if (!disabled) update('slot', slot)
                             }}
-                            className={`slot-btn slot-btn-available${isPast ? ' slot-btn-past' : ''}${isFull ? ' slot-btn-full' : ''}${isBlocked ? ' slot-btn-blocked' : ''}${form.slot === slot ? ' selected' : ''}`}
+                            style={{
+                              background: isFull
+                                ? '#f3f4f6'
+                                : isBlocked
+                                  ? 'rgba(239, 68, 68, 0.08)'
+                                  : isPast
+                                    ? 'var(--surface)'
+                                    : isSelected
+                                      ? '#16a34a'
+                                      : '#f0fdf4',
+                              color: isFull
+                                ? '#9ca3af'
+                                : isBlocked
+                                  ? '#ef4444'
+                                  : isPast
+                                    ? 'var(--muted)'
+                                    : isSelected
+                                      ? '#ffffff'
+                                      : '#15803d',
+                              border: `1.5px solid ${isFull
+                                ? '#e5e7eb'
+                                : isBlocked
+                                  ? 'rgba(239, 68, 68, 0.35)'
+                                  : isPast
+                                    ? 'var(--border)'
+                                    : isSelected
+                                      ? '#15803d'
+                                      : '#86efac'
+                              }`,
+                              borderRadius: '10px',
+                              padding: '10px 4px',
+                              fontSize: '12px',
+                              fontWeight: 700,
+                              cursor: disabled ? 'not-allowed' : 'pointer',
+                              opacity: isFull ? 0.7 : isPast ? 0.45 : 1,
+                              textAlign: 'center',
+                              position: 'relative',
+                              whiteSpace: 'nowrap',
+                              minWidth: 0,
+                              width: '100%',
+                              boxSizing: 'border-box',
+                              transition: 'all 0.15s ease',
+                              boxShadow: isSelected ? '0 2px 8px rgba(22, 163, 74, 0.35)' : 'none',
+                            }}
                             title={isBlocked ? 'Blocked by admin' : isFull ? 'This slot is full' : undefined}
                           >
-                            {slot}
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
+                              {!disabled && !isSelected && (
+                                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#22c55e', display: 'inline-block' }} />
+                              )}
+                              {isSelected && (
+                                <Check size={12} strokeWidth={3} />
+                              )}
+                              <span>{slot}</span>
+                            </div>
+
+                            {isFull && (
+                              <span style={{ display: 'block', fontSize: '9px', fontWeight: 700, color: '#9ca3af', marginTop: '2px', textTransform: 'uppercase' }}>
+                                Full
+                              </span>
+                            )}
+                            {isBlocked && (
+                              <span style={{ display: 'block', fontSize: '9px', fontWeight: 700, color: '#ef4444', marginTop: '2px', textTransform: 'uppercase' }}>
+                                Blocked
+                              </span>
+                            )}
+                            {isPast && !isFull && !isBlocked && (
+                              <span style={{ display: 'block', fontSize: '9px', fontWeight: 600, color: 'var(--muted)', marginTop: '2px' }}>
+                                Passed
+                              </span>
+                            )}
+                            {!disabled && !isSelected && (
+                              <span style={{ display: 'block', fontSize: '9px', fontWeight: 700, color: '#16a34a', marginTop: '2px' }}>
+                                Available
+                              </span>
+                            )}
+                            {isSelected && (
+                              <span style={{ display: 'block', fontSize: '9px', fontWeight: 800, color: '#ffffff', marginTop: '2px' }}>
+                                Selected
+                              </span>
+                            )}
                           </button>
                         )
                       })}
@@ -1334,9 +1431,7 @@ export default function Book() {
                       <p style={{ color: '#ef4444', fontSize: '11px', marginTop: '8px' }}>No slots are available for this visit type.</p>
                     ) : bookableSlots.length === 0 ? (
                       <p style={{ color: '#ef4444', fontSize: '11px', marginTop: '8px' }}>No future slots are available for this visit type today.</p>
-                    ) : (
-                      <p style={{ color: 'var(--muted)', fontSize: '11px', marginTop: '8px' }}>Green slots are available. Gray slots are past or already booked. Red slots are unavailable/blocked by admin.</p>
-                    )}
+                    ) : null}
                   </>
                 )}
               </div>
