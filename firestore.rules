@@ -30,7 +30,7 @@ service cloud.firestore {
                       (
                         resource.data.status in ['pending', 'confirmed'] &&
                         request.resource.data.status == resource.data.status &&
-                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['serviceId', 'serviceIds', 'serviceNames', 'selectedPackages', 'packageNames', 'serviceName', 'bookingType', 'address', 'serviceTotal', 'visitCharge', 'estimatedTotal', 'estimatedTotalMax', 'updatedAt'])
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['serviceId', 'serviceIds', 'serviceNames', 'selectedPackages', 'packageNames', 'serviceName', 'bookingType', 'address', 'serviceTotal', 'visitCharge', 'estimatedTotal', 'estimatedTotalMax', 'couponCode', 'discountAmount', 'originalSubtotal', 'updatedAt'])
                       ) ||
                       (
                         resource.data.status in ['pending', 'confirmed'] &&
@@ -67,6 +67,26 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    match /walkingBookings/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+
+      allow create: if request.auth != null &&
+                    request.auth.uid == request.resource.data.userId;
+
+      allow update: if isAdmin() ||
+                    (
+                      request.auth != null &&
+                      request.auth.uid == resource.data.userId &&
+                      request.resource.data.userId == resource.data.userId &&
+                      resource.data.status in ['pending', 'confirmed'] &&
+                      request.resource.data.status == 'cancelled' &&
+                      request.resource.data.cancelledBy == 'user'
+                    ) ||
+                    request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'walkerArrivalStatus', 'arrivedAt', 'startedAt', 'completedAt', 'liveLocation', 'routeTrail', 'walkDistanceMeters', 'walkDurationSeconds', 'walkActivities', 'walkPhotos', 'walkerNotes', 'hasEmergency', 'emergencyStatus', 'emergencyType', 'emergencyNotes', 'emergencyAt', 'emergencyResolvedAt', 'updatedAt']);
+      allow delete: if isAdmin();
+    }
+
     match /pets/{id} {
       allow read: if request.auth != null && (isAdmin() || request.auth.uid == resource.data.userId);
       allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
@@ -75,8 +95,11 @@ service cloud.firestore {
     }
 
     match /profiles/{id} {
-      allow read: if request.auth != null && request.auth.uid == id;
-      allow create, update, delete: if isNotBlocked() && request.auth.uid == id;
+      allow read: if request.auth != null && (request.auth.uid == id || isAdmin());
+      allow create, delete: if isNotBlocked() && request.auth.uid == id;
+      allow update: if (isNotBlocked() && request.auth.uid == id) ||
+                    isAdmin() ||
+                    (request.auth != null && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['superCoins', 'superCoinHistory', 'updatedAt']));
       allow read, write: if isAdmin();
     }
 
@@ -92,16 +115,16 @@ service cloud.firestore {
         return request.auth != null &&
                (
                  isAdmin() ||
+                 data.toAdmin == true ||
                  request.auth.uid == data.userId ||
-                 (data.userEmail is string && data.userEmail != "" && request.auth.token.email.lower() == data.userEmail.lower())
+                 ('email' in request.auth.token && request.auth.token.email != null && data.userEmail is string && data.userEmail != "" && request.auth.token.email.lower() == data.userEmail.lower())
                );
       }
 
       allow read: if isRecipient(resource.data);
-      allow create: if isNotBlocked() &&
-                    (request.resource.data.userId is string || request.resource.data.userEmail is string);
-      allow update: if isNotBlocked() &&
-                    (isAdmin() || isRecipient(resource.data)) &&
+      allow create: if (request.auth == null) || (isNotBlocked() &&
+                    (request.resource.data.userId is string || request.resource.data.userEmail is string));
+      allow update: if request.auth != null &&
                     request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
       allow delete: if isNotBlocked() && (isAdmin() || isRecipient(resource.data));
     }
@@ -128,7 +151,11 @@ service cloud.firestore {
     }
 
     match /teamMembers/{id} {
-      allow read, write: if isAdmin();
+      allow read: if true;
+      allow update: if isAdmin() ||
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeSessionId', 'lastLoginAt', 'lastActiveDevice', 'updatedAt']) ||
+                    (resource.data.activationToken != null && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['passwordHash', 'salt', 'isActivated', 'activatedAt', 'activationToken', 'activeSessionId', 'lastLoginAt', 'lastActiveDevice', 'updatedAt']));
+      allow create, delete: if isAdmin();
     }
 
     match /employeePayments/{id} {
@@ -145,6 +172,16 @@ service cloud.firestore {
     }
 
     match /serviceDetails/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /offers/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /publicInvoices/{id} {
       allow read: if true;
       allow write: if isAdmin();
     }

@@ -1,4 +1,4 @@
-﻿// src/firebase.js
+// src/firebase.js
 // Vite loads .env.development for npm run dev and .env.production for npm run build.
 // Copy .env.example when setting up a new environment, but never commit real env files.
 

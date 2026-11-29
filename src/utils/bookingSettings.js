@@ -1,4 +1,5 @@
 import { doc, getDoc } from 'firebase/firestore'
+import { isEmergencyClosureActive, isDateWithinClosure } from './commonSettings'
 
 export const DAYS = [
   { key: 'sun', label: 'Sunday' },
@@ -16,8 +17,8 @@ export const VISIT_MODES = [
   { value: 'hybrid', label: 'Hybrid' },
 ]
 
-export const DEFAULT_TIME_WINDOWS = [{ start: '09:00', end: '18:00', mode: 'center' }]
-export const DURATION_OPTIONS = [15, 30, 45, 60, 120, 180]
+export const DEFAULT_TIME_WINDOWS = [{ start: '09:00', end: '20:30', mode: 'center' }]
+export const DURATION_OPTIONS = [15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 210, 225, 240]
 
 export const DEFAULT_BOOKING_SETTINGS = {
   appointmentDuration: 30,
@@ -25,6 +26,9 @@ export const DEFAULT_BOOKING_SETTINGS = {
   fixedVisitCharges: false,
   homeVisitCharge: '',
   centerVisitCharge: '',
+  defaultIncentiveEnabled: true,
+  defaultIncentiveType: 'percentage', // 'percentage' | 'flat'
+  defaultIncentiveValue: 10, // 10% or flat ₹ amount
   cancellationCutoffMinutes: 60,
   paymentMode: 'cash',
   weekly: DAYS.reduce((acc, day) => ({
@@ -103,10 +107,11 @@ function normalizeBlockedSlots(value) {
   }, {})
 }
 
-export function normalizeBookingSettings(data = {}) {
+export function normalizeBookingSettings(raw = {}) {
+  const data = raw || {}
   const weekly = {}
   DAYS.forEach(day => {
-    const saved = data.weekly?.[day.key] || {}
+    const saved = data?.weekly?.[day.key] || {}
     weekly[day.key] = {
       open: saved.open !== false,
       windows: normalizeWindows(saved.windows, saved),
@@ -118,11 +123,20 @@ export function normalizeBookingSettings(data = {}) {
     fixedVisitCharges: data.fixedVisitCharges === true,
     homeVisitCharge: data.homeVisitCharge ?? '',
     centerVisitCharge: data.centerVisitCharge ?? '',
+    defaultIncentiveEnabled: data.defaultIncentiveEnabled !== false,
+    defaultIncentiveType: data.defaultIncentiveType === 'flat' ? 'flat' : 'percentage',
+    defaultIncentiveValue: Number(data.defaultIncentiveValue != null ? data.defaultIncentiveValue : 10),
     cancellationCutoffMinutes: Math.max(0, Number(data.cancellationCutoffMinutes ?? 60)),
     paymentMode: ['prepaid', 'cash', 'both'].includes(data.paymentMode) ? data.paymentMode : 'cash',
+    allowCustomerInvoiceDownload: data.allowCustomerInvoiceDownload === true,
     weekly,
     holidays: Array.isArray(data.holidays) ? data.holidays.filter(Boolean) : [],
     blockedSlots: normalizeBlockedSlots(data.blockedSlots),
+    emergencyClosure: Boolean(data.emergencyClosure),
+    emergencyNotice: String(data.emergencyNotice || '').trim(),
+    closureStartDate: String(data.closureStartDate || '').trim(),
+    reopenDate: String(data.reopenDate || '').trim(),
+    acceptBookings: data.acceptBookings !== false && !data.emergencyClosure,
   }
 }
 
@@ -132,11 +146,31 @@ export function countOpenDays(settings) {
 }
 let cachedBookingSettings = null
 let cachedBookingSettingsTime = 0
-const CACHE_TTL_MS = 60 * 1000
+const CACHE_TTL_MS = 5 * 1000
+
+export function getCachedBookingSettings() {
+  if (cachedBookingSettings) return cachedBookingSettings
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = localStorage.getItem('pawpaw_cached_booking_settings')
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        cachedBookingSettings = parsed
+        return parsed
+      }
+    } catch {}
+  }
+  return null
+}
 
 export function clearBookingSettingsCache() {
   cachedBookingSettings = null
   cachedBookingSettingsTime = 0
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.removeItem('pawpaw_cached_booking_settings')
+    } catch {}
+  }
 }
 
 export async function fetchBookingSettings(db, forceRefresh = false) {
@@ -147,8 +181,64 @@ export async function fetchBookingSettings(db, forceRefresh = false) {
   try {
     const snap = await getDoc(doc(db, 'settings', 'bookingSettings'))
     const normalized = normalizeBookingSettings(snap.exists() ? snap.data() : {})
+
+    // Merge universal holidays and emergency status from commonSettings
+    try {
+      const commonSnap = await getDoc(doc(db, 'settings', 'commonSettings'))
+      if (commonSnap.exists()) {
+        const commonData = commonSnap.data() || {}
+        if (Array.isArray(commonData.holidays) && commonData.holidays.length) {
+          normalized.holidays = Array.from(new Set([...normalized.holidays, ...commonData.holidays])).sort()
+        }
+        if (commonData.holidayLabels && typeof commonData.holidayLabels === 'object') {
+          normalized.holidayLabels = { ...(normalized.holidayLabels || {}), ...commonData.holidayLabels }
+        }
+        if (commonData.allowCustomerInvoiceDownload !== undefined) {
+          normalized.allowCustomerInvoiceDownload = Boolean(commonData.allowCustomerInvoiceDownload)
+        }
+        const isEmergActive = isEmergencyClosureActive(commonData)
+        const isGroomingDisabled = commonData.servicesActive?.grooming === false
+        const customServiceNotice = commonData.serviceNotices?.grooming || ''
+
+        // OVERRIDE emergencyClosure strictly from commonSettings (source of truth)
+        normalized.emergencyClosure = isEmergActive
+        normalized.isServicePaused = isGroomingDisabled
+        normalized.closureStartDate = commonData.closureStartDate || ''
+        normalized.reopenDate = commonData.reopenDate || ''
+
+        if (isEmergActive) {
+          normalized.emergencyNotice = commonData.emergencyNotice || 'Paw Paw Centre is temporarily closed for new online bookings.'
+          normalized.acceptBookings = false
+          normalized.closureType = 'emergency'
+          normalized.closureTitle = 'Center Temporarily Closed for Bookings'
+          normalized.buttonLabel = 'Center Temporarily Closed'
+        } else if (isGroomingDisabled) {
+          normalized.emergencyNotice = customServiceNotice || 'Pet Grooming service is temporarily paused for new bookings.'
+          normalized.acceptBookings = false
+          normalized.closureType = 'service_paused'
+          normalized.closureTitle = 'Pet Grooming Temporarily Paused'
+          normalized.buttonLabel = 'Grooming Temporarily Paused'
+        } else {
+          // If neither emergency nor grooming paused, ensure acceptBookings is not blocked by legacy stale flags
+          if (normalized.acceptBookings === false && raw.emergencyClosure) {
+            normalized.acceptBookings = true
+          }
+          normalized.closureType = null
+          normalized.closureTitle = ''
+          normalized.buttonLabel = ''
+        }
+      }
+    } catch (e) {
+      // Common settings fallback
+    }
+
     cachedBookingSettings = normalized
     cachedBookingSettingsTime = now
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('pawpaw_cached_booking_settings', JSON.stringify(normalized))
+      } catch {}
+    }
     return normalized
   } catch {
     return normalizeBookingSettings({})
@@ -180,6 +270,12 @@ export function getAvailabilityForDate(settings, dateString) {
   const normalized = normalizeBookingSettings(settings)
   if (!dateString || normalized.holidays.includes(dateString)) {
     return { open: false, storeSlots: [], homeSlots: [], reasons: ['Holiday'] }
+  }
+  if (normalized.emergencyClosure && isDateWithinClosure(normalized, dateString)) {
+    return { open: false, storeSlots: [], homeSlots: [], reasons: ['Center Temporarily Closed'] }
+  }
+  if (normalized.isServicePaused || normalized.acceptBookings === false) {
+    return { open: false, storeSlots: [], homeSlots: [], reasons: ['Pet Grooming Paused'] }
   }
   const day = normalized.weekly[dayKeyFromDate(dateString)]
   if (!day || day.open === false) {

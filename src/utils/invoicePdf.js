@@ -13,6 +13,11 @@ export const getInvoiceNumber = booking => {
     const date = clean(rawDate).replaceAll('-', '') || new Date().toISOString().slice(0, 10).replaceAll('-', '')
     return `BRD${date}${shortId(booking?.id) || 'STAY'}`
   }
+  if (booking?.isWalking || booking?.serviceType === 'walking') {
+    const rawDate = booking?.walkingDate || booking?.date
+    const date = clean(rawDate).replaceAll('-', '') || new Date().toISOString().slice(0, 10).replaceAll('-', '')
+    return `WLK${date}${shortId(booking?.id) || 'WALK'}`
+  }
   const date = clean(booking?.date).replaceAll('-', '') || new Date().toISOString().slice(0, 10).replaceAll('-', '')
   return `INV${date}${shortId(booking?.id) || 'BOOKING'}`
 }
@@ -40,6 +45,29 @@ export const getInvoiceSummary = (booking, businessInfo = {}) => {
     ].join('\n')
   }
 
+  if (booking?.isWalking || booking?.serviceType === 'walking') {
+    const isPack = booking?.planType && booking?.planType !== 'single'
+    const serviceName = isPack
+      ? (booking?.planType === 'monthly' ? `Monthly Subscription Pass (${booking.totalWalks || 26} Walks)` : `7-Day Weekly Pass (${booking.totalWalks || 7} Walks)`)
+      : `Dog Walking (${booking?.duration || booking?.durationMinutes || 30} Mins Session)`
+    return [
+      `${shopName} Dog Walking Invoice`,
+      `Invoice No: ${invoiceNo}`,
+      `Customer: ${booking?.ownerName || '-'}`,
+      `Phone: ${booking?.phone || '-'}`,
+      `Pet: ${buildPetLabel(booking)}`,
+      `Service: ${serviceName}`,
+      isPack
+        ? `Validity: ${booking?.startDate || booking?.date || '-'} to ${booking?.estimatedEndDate || '-'}`
+        : `Schedule: ${booking?.date || '-'} ${booking?.slot || ''}`.trim(),
+      isPack && `Progress: ${booking?.completedWalks || 0}/${booking?.totalWalks || 0} completed${booking?.skippedDates?.length ? ` (${booking.skippedDates.length} skipped)` : ''}`,
+      `Pickup: ${booking?.pickupAddress || booking?.address || booking?.area || '-'}`,
+      `Amount Paid: ${money(amountPaid)}`,
+      `GST: ${gstAmount > 0 ? money(gstAmount) : 'Not applicable'}`,
+      `Total: ${money(total)}`,
+    ].filter(Boolean).join('\n')
+  }
+
   return [
     `${shopName} invoice`,
     `Invoice No: ${invoiceNo}`,
@@ -52,6 +80,149 @@ export const getInvoiceSummary = (booking, businessInfo = {}) => {
     `GST: ${gstAmount > 0 ? money(gstAmount) : 'Not applicable'}`,
     `Total: ${money(total)}`,
   ].join('\n')
+}
+
+export function encodeInvoicePayload(booking) {
+  try {
+    if (!booking) return ''
+    const payload = {
+      id: booking.id || '',
+      ownerName: booking.ownerName || '',
+      phone: booking.phone || '',
+      userEmail: booking.userEmail || '',
+      petName: booking.petName || booking.dogName || '',
+      petType: booking.petType || 'Dog',
+      petBreed: booking.petBreed || booking.breed || '',
+      serviceName: booking.serviceName || '',
+      serviceNames: Array.isArray(booking.serviceNames) ? booking.serviceNames : [],
+      date: booking.date || '',
+      slot: booking.slot || '',
+      bookingType: booking.bookingType || 'store',
+      address: booking.address || booking.pickupAddress || '',
+      amountCollected: booking.amountCollected ?? booking.totalAmount ?? booking.totalPrice ?? booking.serviceTotal ?? 0,
+      totalAmount: booking.totalAmount ?? booking.totalPrice ?? booking.amountCollected ?? 0,
+      serviceTotal: booking.serviceTotal || 0,
+      visitCharge: booking.visitCharge || 0,
+      gstAmount: booking.gstAmount || 0,
+      isBoarding: !!booking.isBoarding,
+      isWalking: !!(booking.isWalking || booking.serviceType === 'walking'),
+      walkingDate: booking.walkingDate || booking.date || '',
+      walkingSlot: booking.walkingSlot || booking.slot || '',
+      duration: booking.duration || booking.durationMinutes || 30,
+      pickupAddress: booking.pickupAddress || booking.address || '',
+      area: booking.area || '',
+      checkInDate: booking.checkInDate || '',
+      checkInTime: booking.checkInTime || '',
+      checkOutDate: booking.checkOutDate || '',
+      checkOutTime: booking.checkOutTime || '',
+      actualCheckOutDate: booking.actualCheckOutDate || '',
+      stayDays: booking.stayDays || 1,
+      stayNights: booking.stayNights || 0,
+      dailyRate: booking.dailyRate || 0,
+      specialFoodCharge: booking.specialFoodCharge || 0,
+      lateCheckOutCharge: booking.lateCheckOutCharge || 0,
+      invoiceItems: Array.isArray(booking.invoiceItems) ? booking.invoiceItems : [],
+      invoiceNumber: getInvoiceNumber(booking),
+    }
+    const json = JSON.stringify(payload)
+    return btoa(unescape(encodeURIComponent(json)))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '')
+  } catch {
+    return ''
+  }
+}
+
+export function decodeInvoicePayload(str) {
+  try {
+    if (!str) return null
+    let base64 = str.replace(/-/g, '+').replace(/_/g, '/')
+    while (base64.length % 4) {
+      base64 += '='
+    }
+    const json = decodeURIComponent(escape(atob(base64)))
+    return JSON.parse(json)
+  } catch {
+    return null
+  }
+}
+
+export const buildCustomerInvoiceWhatsAppMessage = (booking, businessInfo = {}) => {
+  const shopName = businessInfo.contact?.shopName || 'Paw Paw Pet Grooming'
+  const invoiceNo = getInvoiceNumber(booking)
+  const isBoarding = !!booking?.isBoarding
+  const isWalking = !!(booking?.isWalking || booking?.serviceType === 'walking')
+  const ownerName = booking?.ownerName || 'Customer'
+  const petLabel = buildPetLabel(booking)
+  const amountPaid = Number(getAmountPaid(booking) || 0).toLocaleString('en-IN')
+
+  let detailsText = ''
+  if (isBoarding) {
+    const stayStr = `${booking?.checkInDate || '-'} to ${booking?.actualCheckOutDate || booking?.checkOutDate || '-'}`
+    const days = booking?.stayDays || 1
+    detailsText = [
+      `🐕 *Pet:* ${petLabel}`,
+      `🏨 *Stay:* ${stayStr} (${days} Day${days > 1 ? 's' : ''})`,
+    ].join('\n')
+  } else if (isWalking) {
+    const isPack = booking?.planType && booking?.planType !== 'single'
+    const durationMins = booking?.duration || booking?.durationMinutes || 30
+    const packLabel = booking?.planType === 'monthly' ? `Monthly Subscription Pass (${booking.totalWalks || 26} Walks)` :
+                      booking?.planType === 'weekly' ? `7-Day Weekly Pass (${booking.totalWalks || 7} Walks)` :
+                      `Dog Walking (${durationMins} Mins Session)`
+    if (isPack) {
+      detailsText = [
+        `🐕 *Pet:* ${petLabel}`,
+        `🦮 *Subscription:* ${packLabel}`,
+        `📅 *Validity:* ${booking?.startDate || booking?.date || '-'} to ${booking?.estimatedEndDate || '-'}`,
+        `🚶 *Walks Progress:* ${booking?.completedWalks || 0}/${booking?.totalWalks || 0} completed${booking?.skippedDates?.length ? ` (${booking.skippedDates.length} extended/skipped)` : ''}`,
+        `📍 *Pickup:* ${booking?.pickupAddress || booking?.address || booking?.area || 'Doorstep Pickup'}`,
+      ].join('\n')
+    } else {
+      const dateSlot = `${booking?.walkingDate || booking?.date || '-'}${booking?.slot || booking?.walkingSlot ? ` at ${booking.slot || booking.walkingSlot}` : ''}`
+      detailsText = [
+        `🐕 *Pet:* ${petLabel}`,
+        `🦮 *Service:* Dog Walking (${durationMins} Mins Session)`,
+        `📅 *Schedule:* ${dateSlot}`,
+        `📍 *Pickup:* ${booking?.pickupAddress || booking?.address || booking?.area || 'Doorstep Pickup'}`,
+      ].join('\n')
+    }
+  } else {
+    const serviceName = booking?.serviceName || 'Grooming Service'
+    const dateSlot = `${booking?.date || '-'}${booking?.slot ? ` at ${booking.slot}` : ''}`
+    detailsText = [
+      `🐕 *Pet:* ${petLabel}`,
+      `✂️ *Service:* ${serviceName}`,
+      `📅 *Date:* ${dateSlot}`,
+    ].join('\n')
+  }
+
+  const baseUrl = (typeof window !== 'undefined' && window.location?.origin)
+    ? window.location.origin
+    : 'https://pawpawpetgrooming.com'
+  const invoiceId = booking?.id || ''
+  const invoiceLink = invoiceId ? `${baseUrl}/invoice/${encodeURIComponent(invoiceId)}` : ''
+
+  const lines = [
+    `*Invoice from ${shopName}* 🐾`,
+    ``,
+    `Dear ${ownerName},`,
+    `Thank you for visiting us! Here is your invoice summary:`,
+    ``,
+    `📄 *Invoice No:* ${invoiceNo}`,
+    detailsText,
+    `💰 *Amount Paid:* Rs ${amountPaid}`,
+    ``,
+    ...(invoiceLink ? [
+      `📥 *View & Download Official PDF Invoice:*`,
+      `${invoiceLink}`,
+      ``,
+    ] : []),
+    `Have a pawsome day! 🐾`,
+  ]
+
+  return encodeURIComponent(lines.join('\n'))
 }
 
 export async function createInvoicePdfBlob(booking, businessInfo = {}) {
@@ -106,6 +277,9 @@ export async function viewInvoicePdf(booking, businessInfo = {}) {
 function getAmountPaid(booking) {
   if (booking?.isBoarding) {
     return Number(booking?.amountCollected || booking?.totalAmount || booking?.estimatedTotal || 0)
+  }
+  if (booking?.isWalking || booking?.serviceType === 'walking') {
+    return Number(booking?.totalPrice || booking?.amountCollected || booking?.totalAmount || 0)
   }
   return Number(booking?.amountCollected || booking?.estimatedTotal || 0)
 }
@@ -284,9 +458,12 @@ async function buildInvoicePdf(booking, businessInfo, includeLogo) {
   doc.setFont('helvetica', 'normal')
   doc.text(address, margin + 18, 344, { maxWidth: 225, lineHeightFactor: 1.3 })
 
-  const serviceTitle = booking?.isBoarding ? 'Boarding Facility' : 'Service Address'
+  const isWalking = !!(booking?.isWalking || booking?.serviceType === 'walking')
+  const serviceTitle = booking?.isBoarding ? 'Boarding Facility' : isWalking ? 'Pickup Location' : 'Service Address'
   const serviceValue = booking?.isBoarding
-    ? (contact.address || 'Paw Paw Pet Boarding Facility')
+    ? (booking?.hostelAddress || contact.address || 'Paw Paw Pet Boarding Facility')
+    : isWalking
+    ? (booking?.pickupAddress || booking?.address || (booking?.area ? `${booking.area}, Pune` : contact.address || 'Pickup at doorstep'))
     : (booking?.bookingType === 'home' ? address : (contact.address || 'In-store visit'))
 
   doc.setFont('helvetica', 'bold')
@@ -294,8 +471,39 @@ async function buildInvoicePdf(booking, businessInfo, includeLogo) {
   doc.setFont('helvetica', 'normal')
   doc.text(serviceValue, margin + 300, 344, { maxWidth: 230, lineHeightFactor: 1.3 })
 
+  const isWalkingPack = isWalking && booking?.planType && booking?.planType !== 'single'
   const tableBody = (Array.isArray(booking?.invoiceItems) && booking.invoiceItems.length > 0)
     ? booking.invoiceItems
+    : isWalkingPack
+    ? [[
+      '01',
+      [
+        booking?.planType === 'monthly'
+          ? `Monthly Dog Walking Pass (${booking?.totalWalks || 26} Walks)`
+          : `7-Day Weekly Dog Walking Pass (${booking?.totalWalks || 7} Walks)`,
+        `Pet: ${buildPetLabel(booking)}`,
+        `Validity: ${booking?.startDate || booking?.date || '-'} to ${booking?.estimatedEndDate || '-'}`,
+        `Daily Frequency: ${booking?.walksPerDay || 1} Walk/Day (${booking?.slot || booking?.walkingSlot || 'Morning & Evening'})`,
+        `Progress: ${booking?.completedWalks || 0} completed, ${(booking?.skippedDates && booking.skippedDates.length) || booking?.skippedWalks || 0} extended/skipped`,
+        `Pickup: ${booking?.pickupAddress || booking?.address || booking?.area || '-'}`,
+      ].join('\n'),
+      `${booking?.totalWalks || (booking?.planType === 'monthly' ? 26 : 7)} Walks`,
+      Number(booking?.perWalkPrice || 199).toLocaleString('en-IN'),
+      Number(booking?.originalSubtotal || (booking?.perWalkPrice ? booking.perWalkPrice * (booking?.totalWalks || 7) : amountPaid)).toLocaleString('en-IN'),
+    ]]
+    : isWalking
+    ? [[
+      '01',
+      [
+        `Dog Walking (${booking?.duration || booking?.durationMinutes || 30} Mins Session)`,
+        `Pet: ${buildPetLabel(booking)}`,
+        `Schedule: ${booking?.date || '-'} at ${booking?.slot || '-'}`,
+        `Pickup: ${booking?.pickupAddress || booking?.address || booking?.area || '-'}`,
+      ].join('\n'),
+      '1 Session',
+      Number(amountPaid || 0).toLocaleString('en-IN'),
+      Number(amountPaid || 0).toLocaleString('en-IN'),
+    ]]
     : [[
       '01',
       [booking?.serviceName || '-', `Pet: ${buildPetLabel(booking)}`, `Appointment: ${booking?.date || '-'} ${booking?.slot || '-'}`].join('\n'),
@@ -324,6 +532,15 @@ async function buildInvoicePdf(booking, businessInfo, includeLogo) {
   const tableBottom = doc.lastAutoTable.finalY + 14
   const terms = booking?.isBoarding
     ? ['Invoice generated after pet boarding stay is completed.', 'Payment received as recorded by admin.']
+    : isWalkingPack
+    ? [
+        'Consolidated Dog Walking Subscription Pass.',
+        'Total walk credits valid up to pack expiry date.',
+        'Skipped walk days automatically extend the validity date.',
+        'Payment received in full upfront.'
+      ]
+    : isWalking
+    ? ['Invoice generated for pet walking session.', 'Payment received as recorded by admin.']
     : ['Invoice is generated only after the appointment is marked completed.', 'Payment received as recorded by admin.']
   drawTextBox(doc, 'Terms and Conditions', terms, margin + 8, tableBottom, 260, 104)
   drawTextBox(doc, 'Customer Note', [booking?.notes || booking?.additionalInstructions || ''], margin + 8, tableBottom + 118, 260, 54)
@@ -332,24 +549,37 @@ async function buildInvoicePdf(booking, businessInfo, includeLogo) {
   const labelW = 150
   const valueW = contentWidth - 285 - 8 - labelW
   const rows = [
-    ['Sub Total', money(amountPaid)],
+    ['Sub Total', money(booking?.originalSubtotal || amountPaid)],
+    ...(booking?.couponCode ? [
+      [`Discount (${booking.couponCode})`, `-${money(booking.discountAmount || 0)}`]
+    ] : []),
+    ...(booking?.superCoinsUsed ? [
+      [`SuperCoins Redeemed (${booking.superCoinsUsed})`, `-${money(booking.superCoinsDiscount || booking.superCoinsUsed)}`]
+    ] : []),
+    ...(isWalkingPack && booking?.discountAmount ? [
+      [`Pack Discount (${booking.discountPercent || ''}%)`, `-${money(booking.discountAmount || 0)}`]
+    ] : []),
     ['GST', gstAmount > 0 ? money(gstAmount) : 'Not applicable'],
     ['Adjustment', money(0)],
     ['Total', money(total)],
   ]
 
+  const rowHeight = 24
+  const rowStep = 30
+
   rows.forEach(([label, value], index) => {
-    const y = tableBottom + index * 34
-    drawBox(doc, summaryX, y, labelW, 25)
-    drawBox(doc, summaryX + labelW + 6, y, valueW, 25)
+    const y = tableBottom + index * rowStep
+    drawBox(doc, summaryX, y, labelW, rowHeight)
+    drawBox(doc, summaryX + labelW + 6, y, valueW, rowHeight)
     doc.setFont('helvetica', index === rows.length - 1 ? 'bold' : 'normal')
     doc.setFontSize(10)
     doc.setTextColor(35, 38, 43)
-    doc.text(label, summaryX + 10, y + 17)
-    doc.text(value, summaryX + labelW + valueW - 2, y + 17, { align: 'right' })
+    doc.text(label, summaryX + 10, y + 16)
+    doc.text(value, summaryX + labelW + valueW - 2, y + 16, { align: 'right' })
   })
 
-  drawTextBox(doc, 'Total in words', [numberToWords(total)], summaryX, tableBottom + 144, labelW + valueW + 6, 54)
+  const totalInWordsY = tableBottom + rows.length * rowStep + 8
+  drawTextBox(doc, 'Total in words', [numberToWords(total)], summaryX, totalInWordsY, labelW + valueW + 6, 48)
 
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(11)

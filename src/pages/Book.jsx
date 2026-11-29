@@ -5,13 +5,21 @@ import { collection, addDoc, getDocs, onSnapshot, query, where, serverTimestamp,
 import { ADMIN_EMAIL, db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { PET_TYPES, DOG_BREEDS, CAT_BREEDS, BOOKING_STATUS, buildWhatsAppMessage } from '../utils/services'
-import { ArrowRight, Calendar, Clock, CheckCircle, ChevronLeft, Home, MessageCircle, Package as PackageIcon, PawPrint, Plus, Store } from 'lucide-react'
+import { ArrowRight, Calendar, Clock, CheckCircle, ChevronLeft, Home, MessageCircle, Package as PackageIcon, PawPrint, Plus, Store, Tag, X, Check, ShieldAlert, Hourglass, IndianRupee } from 'lucide-react'
 import { format, addDays, startOfToday } from 'date-fns'
-import { fetchBookingSettings, getAvailabilityForDate, getBookingTypeLabel, getPaymentModeLabel } from '../utils/bookingSettings'
+import { fetchBookingSettings, getAvailabilityForDate, getBookingTypeLabel, getPaymentModeLabel, getCachedBookingSettings } from '../utils/bookingSettings'
 import { fetchBusinessInfo } from '../utils/businessInfo'
 import { buildServiceCatalog } from '../utils/serviceCatalog'
 import { renderServiceIcon } from '../utils/serviceIcons.jsx'
 import Toast from '../components/Toast'
+import { fetchActiveOffers, calculateDiscount, checkCouponUsage, checkFirstTimeCustomer } from '../utils/offers'
+import {
+  DEFAULT_SUPERCOIN_SETTINGS,
+  fetchSuperCoinSettings,
+  calculateMaxRedeemableCoins,
+  calculateCoinsEarned,
+  redeemSuperCoins,
+} from '../utils/superCoins'
 
 const parseSlotStart = (dateString, slotLabel) => {
   const match = String(slotLabel || '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i)
@@ -46,7 +54,7 @@ const getPackagePriceRange = (pkg) => getPriceRange(pkg.priceRange || pkg.price)
 const SERVICE_PASTELS = ['#fde8ec', '#e8f4ff', '#fff4cf', '#e8f7ed', '#ffe9dd', '#f2e8ff', '#e8fbf7', '#fff0da']
 
 export default function Book() {
-  const { user, isBlocked } = useAuth()
+  const { user, profile, isBlocked } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const preServices = searchParams.getAll('service')
@@ -60,14 +68,28 @@ export default function Book() {
   const prePetBreed = searchParams.get('petBreed') || ''
   const preCustomBreed = searchParams.get('customBreed') || ''
   const preAddress = searchParams.get('address') || ''
+  const preCoupon = searchParams.get('coupon') || ''
+  const prePhone = searchParams.get('phone') || ''
+  const preOwnerName = searchParams.get('ownerName') || ''
+  const preStep = searchParams.get('step') ? Number(searchParams.get('step')) : 1
 
   const bookingTopRef = useRef(null)
 
-  const [step, setStep] = useState(1)
+  const [step, setStep] = useState(
+    preStep === 3 && (preServices.length > 0 || prePackage) && prePetName ? 3 : 1
+  )
   const [packages, setPackages] = useState([])
   const [pets, setPets] = useState([])
   const [serviceDetails, setServiceDetails] = useState({})
   const [selectedPetId, setSelectedPetId] = useState('')
+  const [couponInput, setCouponInput] = useState(preCoupon)
+  const [appliedOffer, setAppliedOffer] = useState(null)
+  const [couponError, setCouponError] = useState('')
+  const [availableOffers, setAvailableOffers] = useState([])
+  const [showOffersList, setShowOffersList] = useState(false)
+  const [superCoinsSettings, setSuperCoinsSettings] = useState(DEFAULT_SUPERCOIN_SETTINGS)
+  const [useSuperCoins, setUseSuperCoins] = useState(false)
+  const [customCoinsInput, setCustomCoinsInput] = useState('')
   const [selectedServices, setSelectedServices] = useState(preServices.length ? preServices : preService ? [preService] : [])
   const [selectedPackages, setSelectedPackages] = useState([])
   const [profileAddresses, setProfileAddresses] = useState([])
@@ -78,8 +100,8 @@ export default function Book() {
     petType: prePetType || 'Dog',
     petBreed: prePetBreed,
     customBreed: preCustomBreed,
-    ownerName: user?.displayName || '',
-    phone: '',
+    ownerName: preOwnerName || user?.displayName || '',
+    phone: prePhone,
     date: preDate || format(addDays(startOfToday(), 1), 'yyyy-MM-dd'),
     slot: '',
     bookingType: preVisit === 'home' ? 'home' : 'store',
@@ -92,8 +114,10 @@ export default function Book() {
   const [bookingRef, setBookingRef] = useState(null)
   const [adminWhatsappNumber, setAdminWhatsappNumber] = useState('')
   const [shopName, setShopName] = useState('Paw Paw Pet Grooming')
-  const [bookingSettings, setBookingSettings] = useState(null)
+  const [bookingSettings, setBookingSettings] = useState(() => getCachedBookingSettings())
   const [bookingToast, setBookingToast] = useState('')
+  const [hasProfilePhone, setHasProfilePhone] = useState(true)
+  const [savePhoneToProfile, setSavePhoneToProfile] = useState(true)
 
   useEffect(() => {
     bookingTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -117,7 +141,7 @@ export default function Book() {
         dSnap.docs.forEach(d => { details[d.id] = { id: d.id, ...d.data() } })
         setServiceDetails(details)
         setPackages(pSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => p.active !== false))
-      } catch {}
+      } catch { }
     }
     init()
     if (prePackage) setSelectedPackages([prePackage])
@@ -143,7 +167,7 @@ export default function Book() {
         const results = snap.docs.map(d => ({ id: d.id, ...d.data() }))
         results.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0))
         setPets(results)
-      } catch {}
+      } catch { }
     }
     fetchPets()
   }, [user])
@@ -157,17 +181,45 @@ export default function Book() {
         const profileAddresses = Array.isArray(data.addresses) && data.addresses.length ? data.addresses : []
         const normalizedAddresses = profileAddresses.length ? profileAddresses : data.address ? [{ id: `address-${Date.now()}`, type: 'Home', address: data.address, isDefault: true }] : []
         const defaultProfileAddress = normalizedAddresses.find(item => item.isDefault) || normalizedAddresses[0] || null
+        const existingPhone = String(data.phone || '').trim()
+        setHasProfilePhone(Boolean(existingPhone))
         setProfileAddresses(normalizedAddresses)
         setForm(prev => ({
           ...prev,
           ownerName: prev.ownerName || data.name || '',
-          phone: prev.phone || data.phone || '',
+          phone: prev.phone || existingPhone,
           address: prev.address || defaultProfileAddress?.address || data.address || '',
         }))
-      } catch {}
+      } catch { }
     }
     fetchProfile()
   }, [user])
+
+  // Fetch active promotional offers
+  useEffect(() => {
+    let ignore = false
+    fetchActiveOffers(db).then(offers => {
+      if (!ignore) {
+        const list = (Array.isArray(offers) ? offers : []).filter(o => o.applicableService !== 'boarding')
+        setAvailableOffers(list)
+        if (preCoupon && list.length) {
+          const matched = list.find(o => o.code.toUpperCase() === preCoupon.toUpperCase())
+          if (matched) {
+            setAppliedOffer(matched)
+            setCouponInput(matched.code)
+          }
+        }
+      }
+    }).catch(err => {
+      console.warn('[Book] Failed to fetch offers:', err)
+    })
+    return () => { ignore = true }
+  }, [preCoupon])
+
+  // Fetch SuperCoins loyalty settings
+  useEffect(() => {
+    fetchSuperCoinSettings(db).then(setSuperCoinsSettings).catch(() => {})
+  }, [])
 
   // Fetch booked slots
   useEffect(() => {
@@ -202,7 +254,9 @@ export default function Book() {
     return () => unsubscribe()
   }, [form.date, form.bookingType, bookingSettings?.slotCapacity])
 
-  const availability = getAvailabilityForDate(bookingSettings || undefined, form.date)
+  const availability = bookingSettings
+    ? getAvailabilityForDate(bookingSettings, form.date)
+    : { open: false, storeSlots: [], homeSlots: [], reasons: [] }
   const availableSlots = form.bookingType === 'home' ? availability.homeSlots : availability.storeSlots
   const blockedDateSlots = Array.isArray(bookingSettings?.blockedSlots?.[form.date]) ? bookingSettings.blockedSlots[form.date] : []
   const isToday = form.date === dateKeyLocal()
@@ -301,15 +355,80 @@ export default function Book() {
     return Number(raw || 0) || 0
   }
 
-  const totalAmount = () => serviceTotal() + visitCharge()
+  const rawTotalAmount = () => serviceTotal() + visitCharge()
+  const rawTotalAmountMax = () => servicePriceRange().max + packagePriceRange().max + visitCharge()
 
-  const totalAmountMax = () => servicePriceRange().max + packagePriceRange().max + visitCharge()
+  const discountCalc = appliedOffer ? calculateDiscount(appliedOffer, rawTotalAmount()) : { valid: false, discountAmount: 0 }
+  const currentDiscount = discountCalc.valid ? discountCalc.discountAmount : 0
+
+  const maxCoinsRedeemable = calculateMaxRedeemableCoins(
+    Math.max(0, rawTotalAmount() - currentDiscount),
+    profile?.superCoins || 0,
+    superCoinsSettings
+  )
+  const userRequestedCoins = customCoinsInput !== '' ? (parseInt(customCoinsInput, 10) || 0) : maxCoinsRedeemable
+  const coinsToApply = useSuperCoins ? Math.min(Math.max(0, userRequestedCoins), maxCoinsRedeemable) : 0
+  const coinDiscount = coinsToApply * (superCoinsSettings.coinValueInRupees || 1)
+
+  const totalAmount = () => Math.max(0, rawTotalAmount() - currentDiscount - coinDiscount)
+  const totalAmountMax = () => Math.max(0, rawTotalAmountMax() - currentDiscount - coinDiscount)
 
   const totalPrice = () => {
     const min = totalAmount()
     const max = totalAmountMax()
     if (min > 0 && max > min) return `Rs ${min} - Rs ${max}+`
     return min > 0 ? `Rs ${min}+` : selectedService?.price || ''
+  }
+
+  const handleApplyCoupon = async (offerToApply = null) => {
+    const target = offerToApply || availableOffers.find(o => o.code.toUpperCase() === couponInput.trim().toUpperCase())
+    if (!target) {
+      setCouponError('Invalid or expired coupon code')
+      setAppliedOffer(null)
+      return
+    }
+    const res = calculateDiscount(target, rawTotalAmount(), { serviceType: 'grooming' })
+    if (!res.valid) {
+      setCouponError(res.error || 'Coupon cannot be applied to this booking')
+      setAppliedOffer(null)
+      return
+    }
+
+    if (target.customerEligibility === 'first_time') {
+      const isFirst = await checkFirstTimeCustomer(db, {
+        userId: user?.uid,
+        phone: form.phone,
+        serviceType: target.applicableService || 'grooming',
+      })
+      if (!isFirst) {
+        setCouponError('This coupon is valid for first-time customers only.')
+        setAppliedOffer(null)
+        return
+      }
+    }
+
+    if (target.usageLimit === 'once') {
+      const alreadyUsed = await checkCouponUsage(db, target.code, {
+        userId: user?.uid,
+        phone: form.phone,
+      })
+      if (alreadyUsed) {
+        setCouponError('You have already used this coupon code.')
+        setAppliedOffer(null)
+        return
+      }
+    }
+
+    setAppliedOffer(target)
+    setCouponInput(target.code)
+    setCouponError('')
+    setShowOffersList(false)
+  }
+
+  const handleRemoveCoupon = () => {
+    setAppliedOffer(null)
+    setCouponInput('')
+    setCouponError('')
   }
 
   const checkSlotCapacity = async (slotLabel) => {
@@ -335,8 +454,14 @@ export default function Book() {
     }
   }
 
+  const isFacilityClosed = Boolean(bookingSettings?.emergencyClosure || bookingSettings?.acceptBookings === false || bookingSettings?.isServicePaused)
+
   const pastelFor = (index) => ({ '--service-pastel': SERVICE_PASTELS[index % SERVICE_PASTELS.length] })
   const handleSubmit = async () => {
+    if (isFacilityClosed) {
+      alert(bookingSettings?.emergencyNotice || 'Our facility is temporarily closed for online bookings. Please check back later.')
+      return
+    }
     if (isBlocked) {
       alert('Your account is blocked from booking. Please contact the admin.')
       return
@@ -367,6 +492,11 @@ export default function Book() {
         serviceName: bookingLabel,
         serviceTotal: serviceTotal(),
         visitCharge: visitCharge(),
+        originalSubtotal: rawTotalAmount(),
+        couponCode: appliedOffer ? appliedOffer.code : null,
+        discountAmount: currentDiscount,
+        superCoinsUsed: coinsToApply,
+        superCoinsDiscount: coinDiscount,
         estimatedTotal: totalAmount(),
         estimatedTotalMax: totalAmountMax(),
         paymentMode,
@@ -377,6 +507,26 @@ export default function Book() {
       }
       const ref = await addDoc(collection(db, 'bookings'), bookingData)
       setBookingRef({ id: ref.id, ...bookingData })
+
+      // Deduct redeemed SuperCoins from user profile if applied
+      if (coinsToApply > 0 && user?.uid) {
+        redeemSuperCoins(db, {
+          userId: user.uid,
+          coins: coinsToApply,
+          bookingId: ref.id,
+          serviceType: 'grooming',
+          description: `Redeemed on Grooming Booking #${ref.id.slice(-6).toUpperCase()}`,
+        }).catch(err => console.warn('Could not deduct SuperCoins:', err))
+      }
+
+      if (savePhoneToProfile && user?.uid && form.phone.trim()) {
+        const cleanPhone = form.phone.replace(/\D/g, '').slice(0, 10)
+        setDoc(doc(db, 'profiles', user.uid), {
+          phone: cleanPhone,
+          updatedAt: serverTimestamp(),
+        }, { merge: true }).catch(err => console.warn('Could not save phone to profile:', err))
+        setHasProfilePhone(true)
+      }
 
       // Notify Admin via notifications collection and push notification
       try {
@@ -405,37 +555,7 @@ export default function Book() {
             bookingId: ref.id,
             actionUrl: `/admin/bookings`,
           }),
-        }).catch(() => {})
-
-        if (user?.uid) {
-          const userNotifTitle = 'Booking Request Received'
-          const userNotifMsg = `Your appointment for ${form.petName} (${bookingLabel}) on ${form.date} at ${form.slot} has been received. We will confirm shortly!`
-          await addDoc(collection(db, 'notifications'), {
-            userId: user.uid,
-            userEmail: user.email || '',
-            title: userNotifTitle,
-            message: userNotifMsg,
-            type: 'booking_request',
-            bookingId: ref.id,
-            actionUrl: '/my-bookings',
-            read: false,
-            createdAt: serverTimestamp(),
-          })
-
-          fetch('/api/send-push', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              userId: user.uid,
-              userEmail: user.email || '',
-              toAdmin: false,
-              title: userNotifTitle,
-              body: userNotifMsg,
-              bookingId: ref.id,
-              actionUrl: '/my-bookings',
-            }),
-          }).catch(() => {})
-        }
+        }).catch(() => { })
       } catch { }
 
       setBookingToast('Thank you! Your appointment request has been submitted successfully.')
@@ -448,66 +568,251 @@ export default function Book() {
     ? (adminWhatsappNumber ? `https://wa.me/${adminWhatsappNumber}?text=${buildWhatsAppMessage({ ...bookingRef, id: bookingRef.id }, shopName)}` : '#')
     : '#'
 
-  const today  = format(startOfToday(), 'yyyy-MM-dd')
+  const today = format(startOfToday(), 'yyyy-MM-dd')
   const maxDate = format(addDays(startOfToday(), 30), 'yyyy-MM-dd')
 
   const S = {
-    page:  { background: 'var(--bg)', paddingTop: '80px', minHeight: '100vh' },
-    wrap:  { maxWidth: '680px', margin: '0 auto', padding: '40px 20px 80px' },
-    card:  { background: 'var(--card)', border: '1px solid var(--border)', borderRadius: '20px', padding: '32px' },
+    page: { background: 'var(--bg)', paddingTop: 'var(--navbar-height, 98px)', minHeight: '100vh', transition: 'padding-top 0.25s ease' },
+    wrap: { maxWidth: '680px', margin: '0 auto', padding: '20px 16px 100px' },
+    card: { background: 'var(--card)', border: '1px solid var(--border)', borderRadius: '20px', padding: '24px 18px' },
     label: { fontSize: '11px', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: 'var(--muted)', display: 'block', marginBottom: '6px' },
-    back:  { display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--muted)', background: 'none', border: 'none', cursor: 'pointer', fontSize: '13px', marginBottom: '20px', padding: 0 },
+    back: { display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--muted)', background: 'none', border: 'none', cursor: 'pointer', fontSize: '13px', marginBottom: '20px', padding: 0 },
     stepNum: (s) => ({
-      width: '32px', height: '32px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-      fontSize: '13px', fontWeight: 700,
+      width: '24px', height: '24px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
+      fontSize: '11px', fontWeight: 700,
       background: step > s ? 'var(--gradient)' : step === s ? 'var(--accent-bg)' : 'var(--surface)',
       color: step > s ? '#000' : step === s ? 'var(--accent)' : 'var(--muted)',
       border: step > s ? 'none' : step === s ? '2px solid var(--accent)' : '1px solid var(--border)',
     }),
   }
 
-  if (done && bookingRef) return (
-    <div style={S.page}>
-      {bookingToast && (
-        <div style={{ position: 'fixed', top: '18px', right: '18px', zIndex: 1300 }}>
-          <Toast message={bookingToast} type="success" onClose={() => setBookingToast('')} />
-        </div>
-      )}
-      <div ref={bookingTopRef} style={{ ...S.wrap, textAlign: 'center' }}>
-        <div style={{ width: '80px', height: '80px', borderRadius: '50%', background: 'rgba(52,211,153,0.1)', border: '2px solid rgba(52,211,153,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 24px', color: '#34d399' }}>
-          <CheckCircle size={36} />
-        </div>
-        <h2 style={{ fontFamily: '"Playfair Display",serif', fontSize: '32px', fontWeight: 800, color: 'var(--text)', marginBottom: '8px' }}>Booking Request Sent!</h2>
-        <p style={{ color: 'var(--muted)', marginBottom: '28px' }}>Your appointment request has been received. We'll confirm it shortly.</p>
+  if (done && bookingRef) {
+    const rawCoins = calculateCoinsEarned(bookingRef?.estimatedTotal || totalAmount(), superCoinsSettings)
+    const fallbackCoins = Math.max(0, Math.round(((Number(bookingRef?.estimatedTotal || totalAmount()) || 0) * (superCoinsSettings?.earnPercentage || 5)) / 100))
+    const potentialCoins = rawCoins > 0 ? rawCoins : fallbackCoins
 
-        <div style={{ ...S.card, textAlign: 'left', marginBottom: '20px' }}>
-          {[
-            { label: 'Booking ID', value: `#${bookingRef.id.slice(0, 8).toUpperCase()}`, gold: true },
-            { label: 'Service',    value: bookingLabel },
-            { label: 'Pet',        value: `${form.petName} (${form.petType})` },
-            { label: 'Visit Type', value: getBookingTypeLabel(form.bookingType) },
-            { label: 'Date',       value: form.date },
-            { label: 'Time',       value: form.slot },
-            { label: 'Visit Charge', value: visitCharge() > 0 ? `Rs ${visitCharge()}` : null },
-            { label: 'Est. Total', value: totalPrice() },
-            { label: 'Payment',    value: getPaymentModeLabel(bookingRef.paymentMode || paymentMode) },
-            { label: 'Address',    value: form.bookingType === 'home' ? form.address : null },
-          ].filter(row => row.value).map(row => (
-            <div key={row.label} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
-              <span style={{ color: 'var(--muted)', fontSize: '13px' }}>{row.label}</span>
-              <span style={{ color: row.gold ? 'var(--accent)' : 'var(--text)', fontSize: '13px', fontWeight: row.gold ? 700 : 500, fontFamily: row.gold ? '"DM Mono",monospace' : 'inherit' }}>{row.value}</span>
+    return (
+      <div ref={bookingTopRef} style={{ background: 'var(--bg)', minHeight: '100vh', paddingTop: 'calc(var(--navbar-height, 70px) + 6px)', paddingBottom: '32px', paddingLeft: '10px', paddingRight: '10px', overflowX: 'hidden' }}>
+        {bookingToast && (
+          <div style={{ position: 'fixed', top: '18px', right: '18px', zIndex: 1300 }}>
+            <Toast message={bookingToast} type="success" onClose={() => setBookingToast('')} />
+          </div>
+        )}
+        <div style={{ maxWidth: '460px', margin: '0 auto', width: '100%', textAlign: 'center' }}>
+          {/* Top Hero Section with Floating Paws & Check Badge */}
+          <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: '8px', paddingTop: '0px' }}>
+            {/* Subtle background floating paws */}
+            <div style={{ position: 'absolute', color: '#D6BA8F', opacity: 0.28, pointerEvents: 'none', zIndex: 1, top: '-2px', left: '20%', transform: 'rotate(-15deg)' }} aria-hidden="true">
+              <PawPrint size={26} />
             </div>
-          ))}
-        </div>
+            <div style={{ position: 'absolute', color: '#D6BA8F', opacity: 0.28, pointerEvents: 'none', zIndex: 1, top: '-2px', right: '20%', transform: 'rotate(15deg)' }} aria-hidden="true">
+              <PawPrint size={26} />
+            </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', justifyContent: 'center' }}>
-          <a href={whatsappLink} target="_blank" rel="noopener noreferrer" className="btn" style={{ background: '#25D366', color: '#fff', padding: '12px 24px' }}><MessageCircle size={16} /> Send to WhatsApp</a>
-          <button onClick={() => navigate('/my-bookings')} className="btn btn-primary">View My Bookings</button>
-          <button onClick={() => { setDone(false); setStep(1); setForm(p => ({ ...p, slot: '' })) }} className="btn btn-secondary">Book Another</button>
+            {/* Green Success Badge with Gold Sunburst Radiance */}
+            <div style={{ position: 'relative', width: '64px', height: '64px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 8px', zIndex: 2 }}>
+              <svg style={{ position: 'absolute', width: '78px', height: '78px', top: '-7px', left: '-7px', pointerEvents: 'none' }} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <line x1="50" y1="4" x2="50" y2="13" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
+                <line x1="75" y1="14" x2="69" y2="22" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
+                <line x1="88" y1="36" x2="79" y2="40" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
+                <line x1="25" y1="14" x2="31" y2="22" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
+                <line x1="12" y1="36" x2="21" y2="40" stroke="#E2B768" strokeWidth="3" strokeLinecap="round" />
+              </svg>
+
+              <div style={{ position: 'absolute', pointerEvents: 'none', opacity: 0.45, left: '-12px', top: '18px', transform: 'rotate(-20deg)' }} aria-hidden="true">
+                <PawPrint size={18} color="#DEC49C" />
+              </div>
+              <div style={{ position: 'absolute', pointerEvents: 'none', opacity: 0.45, right: '-12px', top: '18px', transform: 'rotate(20deg)' }} aria-hidden="true">
+                <PawPrint size={18} color="#DEC49C" />
+              </div>
+
+              <div style={{ width: '52px', height: '52px', borderRadius: '50%', background: '#DCFCE7', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 14px rgba(22, 163, 74, 0.16)' }}>
+                <div style={{ width: '34px', height: '34px', borderRadius: '50%', border: '2.4px solid #16A34A', background: '#DCFCE7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Check size={18} strokeWidth={3.4} color="#16A34A" />
+                </div>
+              </div>
+            </div>
+
+            <h2 style={{ fontFamily: '"Playfair Display",serif', fontSize: '21px', fontWeight: 800, color: 'var(--text)', margin: '0 0 3px', textAlign: 'center', letterSpacing: '-0.2px' }}>Booking Request Sent!</h2>
+            <p style={{ color: 'var(--muted)', fontSize: '12px', margin: '0 auto 8px', lineHeight: 1.4, textAlign: 'center' }}>Your appointment request has been received. We'll confirm it shortly.</p>
+          </div>
+
+          {/* Booking Summary Card */}
+          <div style={{ background: 'var(--card)', border: '1.5px solid var(--border)', borderRadius: '16px', padding: '12px 14px 8px', margin: '8px auto 12px', boxShadow: '0 4px 20px rgba(0,0,0,0.04)', textAlign: 'left' }}>
+            {/* Card Header */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '8px', marginBottom: '2px', borderBottom: '1px solid var(--border)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ width: '26px', height: '26px', borderRadius: '7px', background: 'var(--accent-bg)', border: '1.2px solid var(--accent-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)' }}>
+                  <Calendar size={14} />
+                </div>
+                <span style={{ fontSize: '11.5px', fontWeight: 800, color: 'var(--accent)', letterSpacing: '0.8px', textTransform: 'uppercase' }}>
+                  BOOKING SUMMARY
+                </span>
+              </div>
+              <span style={{ background: 'var(--accent-bg)', border: '1.2px solid var(--accent-border)', color: 'var(--accent)', fontWeight: 800, fontSize: '11px', letterSpacing: '0.6px', padding: '2px 8px', borderRadius: '999px', whiteSpace: 'nowrap' }}>
+                #{bookingRef.id.slice(0, 8).toUpperCase()}
+              </span>
+            </div>
+
+            {/* 1. Pet Name */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                <div style={{ width: '26px', height: '26px', borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)', flexShrink: 0 }}>
+                  <PawPrint size={14} />
+                </div>
+                <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--muted)' }}>Pet Name</span>
+              </div>
+              <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', textAlign: 'right' }}>
+                {form.petName} ({form.petType})
+              </span>
+            </div>
+
+            {/* 2. Service */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                <div style={{ width: '26px', height: '26px', borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)', flexShrink: 0 }}>
+                  <PackageIcon size={14} />
+                </div>
+                <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--muted)' }}>Service</span>
+              </div>
+              <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', textAlign: 'right', maxWidth: '65%' }}>
+                {bookingLabel}
+              </span>
+            </div>
+
+            {/* 3. Visit Type */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                <div style={{ width: '26px', height: '26px', borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)', flexShrink: 0 }}>
+                  {form.bookingType === 'home' ? <Home size={14} /> : <Store size={14} />}
+                </div>
+                <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--muted)' }}>Visit Type</span>
+              </div>
+              <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', textAlign: 'right' }}>
+                {getBookingTypeLabel(form.bookingType)}
+              </span>
+            </div>
+
+            {/* 4. Date & Time */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                <div style={{ width: '26px', height: '26px', borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)', flexShrink: 0 }}>
+                  <Calendar size={14} />
+                </div>
+                <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--muted)' }}>Schedule</span>
+              </div>
+              <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', textAlign: 'right' }}>
+                {form.date} · {form.slot}
+              </span>
+            </div>
+
+            {/* 5. Visit Charge */}
+            {visitCharge() > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)', gap: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                  <div style={{ width: '26px', height: '26px', borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)', flexShrink: 0 }}>
+                    <Home size={14} />
+                  </div>
+                  <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--muted)' }}>Visit Charge</span>
+                </div>
+                <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', textAlign: 'right' }}>
+                  Rs {visitCharge()}
+                </span>
+              </div>
+            )}
+
+            {/* 6. SuperCoins Used */}
+            {bookingRef.superCoinsUsed > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)', gap: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                  <div style={{ width: '26px', height: '26px', borderRadius: '50%', background: '#FEF3C7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', flexShrink: 0 }}>
+                    🪙
+                  </div>
+                  <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--muted)' }}>SuperCoins Used</span>
+                </div>
+                <span style={{ fontSize: '12.5px', fontWeight: 800, color: '#D97706', textAlign: 'right' }}>
+                  {bookingRef.superCoinsUsed} coins (-Rs {bookingRef.superCoinsDiscount || bookingRef.superCoinsUsed})
+                </span>
+              </div>
+            )}
+
+            {/* 7. Est. Total */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                <div style={{ width: '26px', height: '26px', borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)', flexShrink: 0 }}>
+                  <IndianRupee size={14} strokeWidth={2.4} />
+                </div>
+                <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--muted)' }}>Est. Total</span>
+              </div>
+              <span style={{ fontSize: '17px', fontWeight: 800, color: 'var(--accent)', textAlign: 'right' }}>
+                {totalPrice()}
+              </span>
+            </div>
+
+            {/* 8. Cashback on Completion */}
+            {potentialCoins > 0 && (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '7px 10px',
+                margin: '6px 0',
+                background: 'linear-gradient(135deg, #FFFDF5 0%, #FEF9C3 100%)',
+                border: '1px solid #FDE68A',
+                borderRadius: '10px',
+                gap: '8px',
+                boxSizing: 'border-box',
+                width: '100%',
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flexShrink: 1 }}>
+                  <span style={{ fontSize: '13.5px', lineHeight: 1, flexShrink: 0 }}>🪙</span>
+                  <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#78350F', whiteSpace: 'nowrap' }}>
+                    Cashback on Completion
+                  </span>
+                </div>
+                <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#16A34A', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                  +{potentialCoins} SuperCoins
+                </span>
+              </div>
+            )}
+
+            {/* 9. Payment */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                <div style={{ width: '26px', height: '26px', borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)', flexShrink: 0 }}>
+                  <Tag size={14} />
+                </div>
+                <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--muted)' }}>Payment</span>
+              </div>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text)', textAlign: 'right' }}>
+                {getPaymentModeLabel(bookingRef.paymentMode || paymentMode)}
+              </span>
+            </div>
+
+            {/* 10. Status */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0 2px', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                <div style={{ width: '26px', height: '26px', borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)', flexShrink: 0 }}>
+                  <Hourglass size={14} />
+                </div>
+                <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--muted)' }}>Status</span>
+              </div>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', background: 'var(--accent-bg)', border: '1.2px solid var(--accent-border)', color: 'var(--accent)', padding: '4px 10px', borderRadius: '8px', fontSize: '11.5px', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                <Hourglass size={11} strokeWidth={2.5} />
+                <span>Pending Confirmation</span>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%', maxWidth: '420px', margin: '0 auto', paddingBottom: '24px' }}>
+            <a href={whatsappLink} target="_blank" rel="noopener noreferrer" className="btn" style={{ background: '#25D366', color: '#fff', padding: '10px 18px', height: '42px', borderRadius: '12px', justifyContent: 'center', fontWeight: 700, fontSize: '14px', boxSizing: 'border-box' }}><MessageCircle size={16} /> Send to WhatsApp</a>
+            <button onClick={() => navigate('/my-bookings')} className="btn btn-primary" style={{ padding: '10px 18px', height: '42px', borderRadius: '12px', justifyContent: 'center', fontSize: '14px', boxSizing: 'border-box' }}>View My Bookings</button>
+            <button onClick={() => { setDone(false); setStep(1); setForm(p => ({ ...p, slot: '' })) }} className="btn btn-secondary" style={{ padding: '6px 18px', height: '36px', borderRadius: '10px', justifyContent: 'center', fontSize: '13px', boxSizing: 'border-box' }}>Book Another</button>
+          </div>
         </div>
       </div>
-    </div>
-  )
+    )
+  }
 
   return (
     <div style={S.page}>
@@ -516,29 +821,63 @@ export default function Book() {
           <Toast message={bookingToast} type="success" onClose={() => setBookingToast('')} />
         </div>
       )}
-      <div ref={bookingTopRef} style={S.wrap}>
-        <h1 style={{ fontFamily: '"Playfair Display",serif', fontSize: '32px', fontWeight: 800, color: 'var(--text)', marginBottom: '6px' }}>Book Appointment</h1>
-        <p style={{ color: 'var(--muted)', marginBottom: '28px', fontSize: '14px' }}>Fill the details below to schedule your visit</p>
+      <div ref={bookingTopRef} className="book-page-wrap" style={S.wrap}>
+        <h1 style={{ fontFamily: '"Playfair Display",serif', fontSize: '22px', fontWeight: 800, color: 'var(--text)', marginBottom: '4px' }}>Book Appointment</h1>
+        <p style={{ color: 'var(--muted)', marginBottom: '16px', fontSize: '12.5px' }}>Fill the details below to schedule your visit</p>
+
+        {isFacilityClosed && (
+          <div style={{
+            background: '#FEF2F2',
+            border: '1.5px solid #F87171',
+            borderRadius: '14px',
+            padding: '12px 18px',
+            marginBottom: '16px',
+            textAlign: 'center',
+            boxShadow: '0 2px 12px rgba(239, 68, 68, 0.06)',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', color: '#991B1B', marginBottom: '4px' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '26px', height: '26px', borderRadius: '50%', background: '#FEE2E2', color: '#DC2626', flexShrink: 0 }}>
+                <ShieldAlert size={16} />
+              </span>
+              <strong style={{ fontSize: '14.5px', fontWeight: 800 }}>
+                {bookingSettings?.closureTitle || (bookingSettings?.emergencyClosure ? 'Center Temporarily Closed for Bookings' : 'Pet Grooming Temporarily Paused')}
+              </strong>
+            </div>
+            {bookingSettings?.emergencyNotice && (
+              <p style={{ margin: '2px 0 0', fontSize: '12.5px', color: '#B91C1C', lineHeight: 1.45 }}>
+                {bookingSettings.emergencyNotice}
+              </p>
+            )}
+            {bookingSettings?.reopenDate && (
+              <div style={{ marginTop: '8px' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11.5px', fontWeight: 700, color: '#7F1D1D', background: '#FEE2E2', padding: '3px 10px', borderRadius: '999px', border: '1px solid #FCA5A5' }}>
+                  📅 Expected to reopen on: {bookingSettings.reopenDate}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+
         {isBlocked && (
-          <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.22)', color: '#ef4444', fontSize: '13px', padding: '12px 14px', borderRadius: '12px', marginBottom: '18px' }}>
+          <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.22)', color: '#ef4444', fontSize: '13px', padding: '12px 14px', borderRadius: '12px', marginBottom: '16px' }}>
             Your account is blocked from creating new bookings. You can still log in and view your account.
           </div>
         )}
 
         {/* Steps */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '28px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '18px', flexWrap: 'wrap' }}>
           {[{ n: 1, label: 'Service' }, { n: 2, label: 'Pet Details' }, { n: 3, label: 'Date & Time' }].map((s, i, arr) => (
-            <div key={s.n} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
-                <div style={S.stepNum(s.n)}>{step > s.n ? <CheckCircle size={16} /> : s.n}</div>
+            <div key={s.n} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
+                <div style={S.stepNum(s.n)}>{step > s.n ? <CheckCircle size={13} /> : s.n}</div>
                 <span style={{ fontSize: '10px', color: step === s.n ? 'var(--accent)' : 'var(--muted)', fontWeight: step === s.n ? 700 : 400 }}>{s.label}</span>
               </div>
-              {i < arr.length - 1 && <div style={{ width: '32px', height: '2px', background: step > s.n ? 'var(--accent)' : 'var(--border)', borderRadius: '1px', marginBottom: '16px' }} />}
+              {i < arr.length - 1 && <div style={{ width: '24px', height: '2px', background: step > s.n ? 'var(--accent)' : 'var(--border)', borderRadius: '1px', marginBottom: '14px' }} />}
             </div>
           ))}
         </div>
 
-        <div className={step === 1 ? 'book-step-one' : undefined} style={step === 1 ? undefined : S.card}>
+        <div className={step === 1 ? 'book-step-one' : 'book-card-responsive'} style={step === 1 ? undefined : S.card}>
           {/* Step 1 - Service */}
           {step === 1 && (
             <div className="book-step-one-inner">
@@ -571,7 +910,7 @@ export default function Book() {
                           <span>{s.price}</span>
                         </div>
                         <div className="book-card-checkbox" aria-hidden="true">
-                          {sel && <CheckCircle size={15} />}
+                          {sel && <Check size={12} strokeWidth={3.5} />}
                         </div>
                       </button>
                     )
@@ -606,7 +945,7 @@ export default function Book() {
                               {(pkg.iconImageUrl || pkg.imageUrl || pkg.image) ? (
                                 <img className="book-selection-icon-image" src={pkg.iconImageUrl || pkg.imageUrl || pkg.image} alt="" loading="lazy" />
                               ) : (
-                                <span className="book-selection-fallback-icon"><PackageIcon size={28} /></span>
+                                <span className="book-selection-fallback-icon"><PackageIcon size={24} /></span>
                               )}
                             </div>
                             <div className="book-selection-copy">
@@ -615,7 +954,7 @@ export default function Book() {
                               <span>{pkg.priceRange || (pkg.price ? `Rs ${pkg.price}` : '')}</span>
                             </div>
                             <div className="book-card-checkbox" aria-hidden="true">
-                              {sel && <CheckCircle size={15} />}
+                              {sel && <Check size={12} strokeWidth={3.5} />}
                             </div>
                           </button>
                         )
@@ -631,8 +970,37 @@ export default function Book() {
                   </div>
                 )}
 
-                <button onClick={() => setStep(2)} disabled={selectedServices.length === 0 && selectedPackages.length === 0} className="book-panel-continue-btn">
-                  Continue <ArrowRight size={22} />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isFacilityClosed) {
+                      alert(bookingSettings?.emergencyNotice || 'Our facility is temporarily closed for online bookings.')
+                      return
+                    }
+                    setStep(2)
+                  }}
+                  disabled={selectedServices.length === 0 && selectedPackages.length === 0}
+                  className="btn btn-primary"
+                  style={{
+                    width: '100%',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    marginTop: '18px',
+                    height: '44px',
+                    fontSize: '14.5px',
+                    fontWeight: 700,
+                    borderRadius: '12px',
+                    boxSizing: 'border-box',
+                    ...(isFacilityClosed ? { opacity: 0.6, cursor: 'not-allowed' } : {}),
+                  }}
+                >
+                  {isFacilityClosed ? (
+                    bookingSettings?.buttonLabel || 'Grooming Temporarily Paused'
+                  ) : (
+                    <>
+                      Continue <ArrowRight size={16} />
+                    </>
+                  )}
                 </button>
               </section>
             </div>
@@ -650,36 +1018,101 @@ export default function Book() {
                     <Link to="/my-pets" style={{ color: 'var(--accent)', fontSize: '12px', fontWeight: 700, textDecoration: 'none' }}>Manage pets</Link>
                   </div>
                   {pets.length > 0 ? (
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '10px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' }}>
                       {pets.map(pet => {
                         const sel = selectedPetId === pet.id
                         return (
-                          <button key={pet.id} onClick={() => applyPet(pet)}
+                          <button
+                            key={pet.id}
+                            type="button"
+                            onClick={() => applyPet(pet)}
                             style={{
-                              display: 'flex', alignItems: 'center', gap: '10px',
-                              padding: '10px', borderRadius: '12px', textAlign: 'left', cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '8px',
+                              padding: '8px 10px',
+                              borderRadius: '12px',
+                              textAlign: 'left',
+                              cursor: 'pointer',
                               border: `1.5px solid ${sel ? 'var(--accent)' : 'var(--border)'}`,
                               background: sel ? 'var(--accent-bg)' : 'var(--surface)',
-                              transition: 'all 0.15s',
+                              transition: 'all 0.15s ease',
+                              minWidth: 0,
                             }}
                           >
                             {pet.photoUrl ? (
-                              <img src={pet.photoUrl} alt={pet.name} style={{ width: '44px', height: '44px', borderRadius: '12px', objectFit: 'cover', flexShrink: 0 }} />
+                              <img
+                                src={pet.photoUrl}
+                                alt={pet.name}
+                                style={{
+                                  width: '36px',
+                                  height: '36px',
+                                  borderRadius: '50%',
+                                  objectFit: 'cover',
+                                  border: `1px solid ${sel ? 'var(--accent)' : 'var(--border)'}`,
+                                  flexShrink: 0,
+                                }}
+                              />
                             ) : (
-                              <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: 'var(--accent-bg)', border: '1px solid var(--accent-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><PawPrint size={18} /></div>
+                              <div
+                                style={{
+                                  width: '36px',
+                                  height: '36px',
+                                  borderRadius: '50%',
+                                  background: 'var(--card)',
+                                  border: `1px solid ${sel ? 'var(--accent)' : 'var(--border)'}`,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  color: 'var(--accent)',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                <PawPrint size={16} />
+                              </div>
                             )}
                             <div style={{ minWidth: 0, flex: 1 }}>
-                              <div style={{ color: sel ? 'var(--accent)' : 'var(--text)', fontSize: '13px', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{pet.name}</div>
-                              <div style={{ color: 'var(--muted)', fontSize: '11px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{pet.type}{pet.breed ? ` - ${pet.breed}` : ''}</div>
+                              <div
+                                style={{
+                                  color: sel ? 'var(--accent)' : 'var(--text)',
+                                  fontSize: '12.5px',
+                                  fontWeight: 800,
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {pet.name}
+                              </div>
+                              <div
+                                style={{
+                                  color: 'var(--muted)',
+                                  fontSize: '10.5px',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {pet.breed || pet.type}
+                              </div>
                             </div>
-                            <div style={{
-                              width: '20px', height: '20px', borderRadius: '6px', flexShrink: 0,
-                              border: `2px solid ${sel ? 'var(--accent)' : 'var(--border)'}`,
-                              background: sel ? 'var(--accent)' : 'transparent',
-                              display: 'flex', alignItems: 'center', justifyContent: 'center',
-                              color: '#000', fontWeight: 700, fontSize: '11px',
-                            }}>
-                              {sel ? <CheckCircle size={13} /> : ''}
+                            <div
+                              style={{
+                                width: '18px',
+                                height: '18px',
+                                borderRadius: '50%',
+                                flexShrink: 0,
+                                border: `1.5px solid ${sel ? 'var(--accent)' : 'var(--border)'}`,
+                                background: sel ? 'var(--accent)' : 'transparent',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                color: '#000',
+                                fontWeight: 700,
+                                fontSize: '10px',
+                              }}
+                            >
+                              {sel ? <CheckCircle size={12} /> : ''}
                             </div>
                           </button>
                         )
@@ -702,7 +1135,18 @@ export default function Book() {
                   </div>
                   <div>
                     <label style={S.label}>Phone *</label>
-                    <input className="input" placeholder="10-digit number" value={form.phone} maxLength={10} onChange={e => update('phone', e.target.value)} />
+                    <input className="input" placeholder="10-digit number" value={form.phone} maxLength={10} onChange={e => update('phone', e.target.value.replace(/\D/g, ''))} />
+                    {!hasProfilePhone && user?.uid && (
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '6px', fontSize: '11.5px', color: 'var(--muted)', cursor: 'pointer', userSelect: 'none' }}>
+                        <input
+                          type="checkbox"
+                          checked={savePhoneToProfile}
+                          onChange={e => setSavePhoneToProfile(e.target.checked)}
+                          style={{ accentColor: 'var(--accent)', cursor: 'pointer', width: '14px', height: '14px' }}
+                        />
+                        <span>Save to profile</span>
+                      </label>
+                    )}
                   </div>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
@@ -742,7 +1186,27 @@ export default function Book() {
                   <textarea className="input" style={{ resize: 'none' }} rows={3} placeholder="Allergies, behaviour notes, special requests..." value={form.notes} onChange={e => update('notes', e.target.value)} />
                 </div>
               </div>
-              <button onClick={() => setStep(3)} disabled={!form.ownerName || !form.phone || !form.petName} className="btn btn-primary" style={{ width: '100%', justifyContent: 'center', marginTop: '20px' }}>Continue</button>
+              <button
+                onClick={() => {
+                  if (isFacilityClosed) {
+                    alert(bookingSettings?.emergencyNotice || 'Our facility is temporarily closed for online bookings.')
+                    return
+                  }
+                  if (savePhoneToProfile && user?.uid && form.phone.trim()) {
+                    const cleanPhone = form.phone.replace(/\D/g, '').slice(0, 10)
+                    setDoc(doc(db, 'profiles', user.uid), {
+                      phone: cleanPhone,
+                      updatedAt: serverTimestamp(),
+                    }, { merge: true }).catch(err => console.warn('Could not save phone to profile:', err))
+                  }
+                  setStep(3)
+                }}
+                disabled={!form.ownerName || !form.phone || !form.petName || isFacilityClosed}
+                className="btn btn-primary"
+                style={{ width: '100%', justifyContent: 'center', marginTop: '20px', ...(isFacilityClosed ? { opacity: 0.6, cursor: 'not-allowed' } : {}) }}
+              >
+                {isFacilityClosed ? (bookingSettings?.buttonLabel || 'Grooming Temporarily Paused') : 'Continue to Date & Time'}
+              </button>
             </div>
           )}
 
@@ -759,13 +1223,41 @@ export default function Book() {
 
               <div style={{ marginBottom: '20px' }}>
                 <label style={S.label}>Visit Type *</label>
-                {visitOptions.length === 0 ? (
+                {!bookingSettings ? (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
+                    <div style={{ padding: '12px 10px', borderRadius: '12px', background: 'var(--surface)', border: '1.5px solid var(--border)', textAlign: 'center', color: 'var(--muted)', fontSize: '13px' }}>
+                      In Store
+                    </div>
+                    <div style={{ padding: '12px 10px', borderRadius: '12px', background: 'var(--surface)', border: '1.5px solid var(--border)', textAlign: 'center', color: 'var(--muted)', fontSize: '13px' }}>
+                      Home Visit
+                    </div>
+                  </div>
+                ) : visitOptions.length === 0 ? (
                   <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', color: '#ef4444', borderRadius: '12px', padding: '12px', fontSize: '13px' }}>No appointments are available for this date.</div>
                 ) : (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
                     {visitOptions.map(option => (
-                      <button key={option.type} type="button" onClick={() => setForm(p => ({ ...p, bookingType: option.type, slot: '' }))}
-                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px', borderRadius: '12px', cursor: 'pointer', border: `1.5px solid ${form.bookingType === option.type ? 'var(--accent)' : 'var(--border)'}`, background: form.bookingType === option.type ? 'var(--accent-bg)' : 'var(--surface)', color: form.bookingType === option.type ? 'var(--accent)' : 'var(--text)', fontWeight: 700 }}>
+                      <button
+                        key={option.type}
+                        type="button"
+                        onClick={() => setForm(p => ({ ...p, bookingType: option.type, slot: '' }))}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '8px',
+                          padding: '12px 10px',
+                          borderRadius: '12px',
+                          cursor: 'pointer',
+                          border: `1.5px solid ${form.bookingType === option.type ? 'var(--accent)' : 'var(--border)'}`,
+                          background: form.bookingType === option.type ? 'var(--accent-bg)' : 'var(--surface)',
+                          color: form.bookingType === option.type ? 'var(--accent)' : 'var(--text)',
+                          fontWeight: 700,
+                          fontSize: '13px',
+                          whiteSpace: 'nowrap',
+                          transition: 'all 0.15s ease',
+                        }}
+                      >
                         {option.icon} {option.label}
                       </button>
                     ))}
@@ -825,34 +1317,122 @@ export default function Book() {
 
               <div style={{ marginBottom: '20px' }}>
                 <label style={S.label}><Clock size={11} style={{ display: 'inline', marginRight: '4px' }} /> Time Slot *</label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', marginTop: '8px' }}>
-                  {availableSlots.map(slot => {
-                    const isPast = isToday && !isFutureSlotForDate(form.date, slot)
-                    const isBooked = bookedSlots.includes(slot)
-                    const isBlocked = blockedDateSlots.includes(slot)
-                    const isFull = isBooked
-                    const disabled = isPast || isFull || isBlocked
-                    return (
-                      <button
-                        key={slot}
-                        disabled={disabled}
-                        onClick={() => {
-                          if (!disabled) update('slot', slot)
-                        }}
-                        className={`slot-btn slot-btn-available${isPast ? ' slot-btn-past' : ''}${isFull ? ' slot-btn-full' : ''}${isBlocked ? ' slot-btn-blocked' : ''}${form.slot === slot ? ' selected' : ''}`}
-                        title={isBlocked ? 'Blocked by admin' : isFull ? 'This slot is full' : undefined}
-                      >
-                        {slot}
-                      </button>
-                    )
-                  })}
-                </div>
-                {availableSlots.length === 0 ? (
-                  <p style={{ color: '#ef4444', fontSize: '11px', marginTop: '8px' }}>No slots are available for this visit type.</p>
-                ) : bookableSlots.length === 0 ? (
-                  <p style={{ color: '#ef4444', fontSize: '11px', marginTop: '8px' }}>No future slots are available for this visit type today.</p>
+                {!bookingSettings ? (
+                  <div style={{ padding: '24px 16px', textAlign: 'center', background: 'var(--surface)', borderRadius: '14px', border: '1px solid var(--border)', marginTop: '8px' }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: 'var(--muted)', fontSize: '13px', fontWeight: 600 }}>
+                      <Clock size={16} style={{ animation: 'spin 1.5s linear infinite' }} />
+                      <span>Loading available slots...</span>
+                    </div>
+                  </div>
                 ) : (
-                  <p style={{ color: 'var(--muted)', fontSize: '11px', marginTop: '8px' }}>Green slots are available. Gray slots are past or already booked. Red slots are unavailable/blocked by admin.</p>
+                  <>
+                    <div className="book-slot-grid" style={{ marginTop: '8px', display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px' }}>
+                      {availableSlots.map(slot => {
+                        const isPast = isToday && !isFutureSlotForDate(form.date, slot)
+                        const isBooked = bookedSlots.includes(slot)
+                        const isBlocked = blockedDateSlots.includes(slot)
+                        const isFull = isBooked
+                        const disabled = isPast || isFull || isBlocked
+                        const isSelected = form.slot === slot
+                        return (
+                          <button
+                            key={slot}
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => {
+                              if (!disabled) update('slot', slot)
+                            }}
+                            style={{
+                              background: isFull
+                                ? '#f3f4f6'
+                                : isBlocked
+                                  ? 'rgba(239, 68, 68, 0.08)'
+                                  : isPast
+                                    ? 'var(--surface)'
+                                    : isSelected
+                                      ? '#16a34a'
+                                      : '#f0fdf4',
+                              color: isFull
+                                ? '#9ca3af'
+                                : isBlocked
+                                  ? '#ef4444'
+                                  : isPast
+                                    ? 'var(--muted)'
+                                    : isSelected
+                                      ? '#ffffff'
+                                      : '#15803d',
+                              border: `1.5px solid ${isFull
+                                ? '#e5e7eb'
+                                : isBlocked
+                                  ? 'rgba(239, 68, 68, 0.35)'
+                                  : isPast
+                                    ? 'var(--border)'
+                                    : isSelected
+                                      ? '#15803d'
+                                      : '#86efac'
+                              }`,
+                              borderRadius: '10px',
+                              padding: '10px 4px',
+                              fontSize: '12px',
+                              fontWeight: 700,
+                              cursor: disabled ? 'not-allowed' : 'pointer',
+                              opacity: isFull ? 0.7 : isPast ? 0.45 : 1,
+                              textAlign: 'center',
+                              position: 'relative',
+                              whiteSpace: 'nowrap',
+                              minWidth: 0,
+                              width: '100%',
+                              boxSizing: 'border-box',
+                              transition: 'all 0.15s ease',
+                              boxShadow: isSelected ? '0 2px 8px rgba(22, 163, 74, 0.35)' : 'none',
+                            }}
+                            title={isBlocked ? 'Blocked by admin' : isFull ? 'This slot is full' : undefined}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
+                              {!disabled && !isSelected && (
+                                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#22c55e', display: 'inline-block' }} />
+                              )}
+                              {isSelected && (
+                                <Check size={12} strokeWidth={3} />
+                              )}
+                              <span>{slot}</span>
+                            </div>
+
+                            {isFull && (
+                              <span style={{ display: 'block', fontSize: '9px', fontWeight: 700, color: '#9ca3af', marginTop: '2px', textTransform: 'uppercase' }}>
+                                Full
+                              </span>
+                            )}
+                            {isBlocked && (
+                              <span style={{ display: 'block', fontSize: '9px', fontWeight: 700, color: '#ef4444', marginTop: '2px', textTransform: 'uppercase' }}>
+                                Blocked
+                              </span>
+                            )}
+                            {isPast && !isFull && !isBlocked && (
+                              <span style={{ display: 'block', fontSize: '9px', fontWeight: 600, color: 'var(--muted)', marginTop: '2px' }}>
+                                Passed
+                              </span>
+                            )}
+                            {!disabled && !isSelected && (
+                              <span style={{ display: 'block', fontSize: '9px', fontWeight: 700, color: '#16a34a', marginTop: '2px' }}>
+                                Available
+                              </span>
+                            )}
+                            {isSelected && (
+                              <span style={{ display: 'block', fontSize: '9px', fontWeight: 800, color: '#ffffff', marginTop: '2px' }}>
+                                Selected
+                              </span>
+                            )}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    {availableSlots.length === 0 ? (
+                      <p style={{ color: '#ef4444', fontSize: '11px', marginTop: '8px' }}>No slots are available for this visit type.</p>
+                    ) : bookableSlots.length === 0 ? (
+                      <p style={{ color: '#ef4444', fontSize: '11px', marginTop: '8px' }}>No future slots are available for this visit type today.</p>
+                    ) : null}
+                  </>
                 )}
               </div>
 
@@ -861,6 +1441,207 @@ export default function Book() {
                 <div style={{ color: 'var(--text)', fontSize: '14px', fontWeight: 800, marginBottom: '4px' }}>Owner accepts {getPaymentModeLabel(paymentMode)}</div>
                 <p style={{ color: 'var(--muted)', fontSize: '12px', lineHeight: 1.5 }}>Payment is handled directly with the owner.</p>
               </div>
+              {/* Coupon / Promo Code Section */}
+              <div style={{ marginBottom: '20px', padding: '16px', borderRadius: '14px', background: 'var(--surface)', border: '1px solid var(--border)', boxSizing: 'border-box', width: '100%', overflow: 'hidden' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+                  <label style={{ ...S.label, marginBottom: 0, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <Tag size={13} style={{ color: 'var(--accent)' }} /> HAVE A PROMO CODE?
+                  </label>
+                  {availableOffers.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowOffersList(prev => !prev)}
+                      style={{ background: 'none', border: 'none', color: 'var(--accent)', fontSize: '12px', fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                    >
+                      {showOffersList ? 'Hide Offers' : `View Offers (${availableOffers.length})`}
+                    </button>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', gap: '8px', width: '100%', boxSizing: 'border-box', alignItems: 'stretch' }}>
+                  <input
+                    type="text"
+                    placeholder="ENTER COUPON CODE"
+                    value={couponInput}
+                    disabled={Boolean(appliedOffer)}
+                    onChange={e => { setCouponInput(e.target.value.toUpperCase().replace(/\s+/g, '')); setCouponError('') }}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      height: '42px',
+                      padding: '0 12px',
+                      borderRadius: '10px',
+                      border: '1px solid var(--border)',
+                      background: 'var(--card)',
+                      color: 'var(--text)',
+                      fontSize: '13px',
+                      fontWeight: 700,
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.6px',
+                      outline: 'none',
+                    }}
+                  />
+                  {appliedOffer ? (
+                    <button
+                      type="button"
+                      onClick={handleRemoveCoupon}
+                      className="btn btn-secondary"
+                      style={{ height: '42px', padding: '0 16px', fontSize: '13px', flexShrink: 0, whiteSpace: 'nowrap', boxSizing: 'border-box' }}
+                    >
+                      Remove
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleApplyCoupon()}
+                      disabled={!couponInput.trim()}
+                      className="btn btn-primary"
+                      style={{ height: '42px', padding: '0 18px', fontSize: '13px', flexShrink: 0, whiteSpace: 'nowrap', boxSizing: 'border-box' }}
+                    >
+                      Apply
+                    </button>
+                  )}
+                </div>
+
+                {couponError && (
+                  <p style={{ color: '#ef4444', fontSize: '12px', margin: '8px 0 0', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <X size={13} /> {couponError}
+                  </p>
+                )}
+
+                {appliedOffer && (
+                  <div style={{ marginTop: '10px', padding: '8px 12px', background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.25)', borderRadius: '8px', color: '#10b981', fontSize: '12.5px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Check size={14} /> Coupon {appliedOffer.code} applied! You save ₹{currentDiscount}
+                  </div>
+                )}
+
+                {/* Available Offers Accordion */}
+                {showOffersList && availableOffers.length > 0 && (
+                  <div style={{ display: 'grid', gap: '8px', marginTop: '12px', paddingTop: '12px', borderTop: '1px dashed var(--border)' }}>
+                    {availableOffers.map(off => {
+                      const isPercent = off.discountType === 'percentage'
+                      const isSel = appliedOffer?.id === off.id
+                      return (
+                        <div key={off.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', borderRadius: '10px', background: 'var(--card)', border: '1px solid var(--border)' }}>
+                          <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <strong style={{ fontSize: '13px', color: 'var(--accent)', letterSpacing: '0.6px' }}>{off.code}</strong>
+                              <span style={{ fontSize: '11px', color: 'var(--muted)' }}>• {isPercent ? `${off.discountValue}% OFF` : `₹${off.discountValue} OFF`}</span>
+                            </div>
+                            <p style={{ margin: '2px 0 0', fontSize: '11.5px', color: 'var(--muted)' }}>{off.title}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleApplyCoupon(off)}
+                            disabled={isSel}
+                            className="btn btn-secondary"
+                            style={{ height: '32px', padding: '0 12px', fontSize: '11.5px', fontWeight: 700 }}
+                          >
+                            {isSel ? 'Applied' : 'Apply'}
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* 🪙 SuperCoins Redemption Box */}
+              {superCoinsSettings.enabled && (profile?.superCoins || 0) > 0 && maxCoinsRedeemable > 0 && (
+                <div style={{ marginBottom: '20px', padding: '14px 16px', borderRadius: '14px', background: useSuperCoins ? '#FFFDF5' : 'var(--surface)', border: useSuperCoins ? '1.5px solid #FCD34D' : '1px solid var(--border)', boxSizing: 'border-box' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span style={{ fontSize: '20px' }}>🪙</span>
+                      <div>
+                        <strong style={{ fontSize: '13px', color: '#92400E', display: 'block' }}>
+                          Redeem SuperCoins (Balance: {profile?.superCoins || 0})
+                        </strong>
+                        <p style={{ margin: '2px 0 0', fontSize: '11.5px', color: 'var(--muted)' }}>
+                          Available: {profile?.superCoins || 0} coins · 1 coin = ₹1 discount
+                        </p>
+                      </div>
+                    </div>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontWeight: 800, fontSize: '12.5px', color: '#B45309' }}>
+                      <input
+                        type="checkbox"
+                        checked={useSuperCoins}
+                        onChange={e => {
+                          setUseSuperCoins(e.target.checked)
+                          if (e.target.checked) {
+                            setCustomCoinsInput(String(maxCoinsRedeemable))
+                          } else {
+                            setCustomCoinsInput('')
+                          }
+                        }}
+                        style={{ width: '18px', height: '18px', accentColor: '#D97706', cursor: 'pointer' }}
+                      />
+                      {useSuperCoins ? `Applied (-₹${coinDiscount})` : 'Apply'}
+                    </label>
+                  </div>
+
+                  {useSuperCoins && (
+                    <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px dashed #FCD34D', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <span style={{ fontSize: '12px', fontWeight: 700, color: '#92400E' }}>Coins to use:</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          value={customCoinsInput}
+                          placeholder="0"
+                          onChange={e => {
+                            const val = e.target.value.replace(/\D/g, '')
+                            setCustomCoinsInput(val)
+                          }}
+                          onBlur={() => {
+                            const num = parseInt(customCoinsInput, 10)
+                            if (isNaN(num) || num <= 0) {
+                              setCustomCoinsInput('0')
+                            } else if (num > maxCoinsRedeemable) {
+                              setCustomCoinsInput(String(maxCoinsRedeemable))
+                            }
+                          }}
+                          style={{
+                            width: '76px',
+                            height: '32px',
+                            padding: '0 8px',
+                            borderRadius: '8px',
+                            border: '1.5px solid #FCD34D',
+                            background: '#FFFFFF',
+                            fontWeight: 800,
+                            fontSize: '13px',
+                            color: '#92400E',
+                            textAlign: 'center',
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setCustomCoinsInput(String(maxCoinsRedeemable))}
+                          style={{
+                            padding: '4px 8px',
+                            borderRadius: '6px',
+                            border: '1px solid #D97706',
+                            background: '#FEF3C7',
+                            color: '#92400E',
+                            fontSize: '11px',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Max ({maxCoinsRedeemable})
+                        </button>
+                      </div>
+
+                      <span style={{ fontSize: '12px', fontWeight: 800, color: '#16A34A' }}>
+                        Discount: -₹{coinDiscount}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {form.slot && (
                 <div style={{ background: 'var(--accent-bg)', border: '1px solid var(--accent-border)', borderRadius: '14px', padding: '16px', marginBottom: '20px' }}>
                   <p style={{ color: 'var(--accent)', fontWeight: 700, fontSize: '13px', marginBottom: '12px' }}>Booking Summary</p>
@@ -868,11 +1649,14 @@ export default function Book() {
                     { k: 'Service', v: serviceLabel },
                     { k: 'Package', v: !serviceLabel && selectedPkgs.length > 0 ? selectedPkgs.map(p => p.name).join(', ') : null },
                     { k: 'Add-ons', v: serviceLabel && selectedPkgs.length > 0 ? selectedPkgs.map(p => p.name).join(', ') : null },
-                    { k: 'Pet',     v: `${form.petName} (${form.petType})` },
+                    { k: 'Pet', v: `${form.petName} (${form.petType})` },
                     { k: 'Visit Type', v: getBookingTypeLabel(form.bookingType) },
-                    { k: 'Date',    v: form.date },
-                    { k: 'Time',    v: form.slot },
+                    { k: 'Date', v: form.date },
+                    { k: 'Time', v: form.slot },
                     { k: 'Address', v: form.bookingType === 'home' ? form.address : null },
+                    { k: 'Subtotal', v: rawTotalAmount() > 0 ? `Rs ${rawTotalAmount()}` : null },
+                    { k: `Discount (${appliedOffer?.code || 'Coupon'})`, v: currentDiscount > 0 ? `-Rs ${currentDiscount}` : null },
+                    { k: `SuperCoins (${coinsToApply} coins)`, v: coinDiscount > 0 ? `-Rs ${coinDiscount}` : null },
                     { k: 'Visit Charge', v: visitCharge() > 0 ? `Rs ${visitCharge()}` : null },
                     { k: 'Est. Total', v: totalPrice() },
                     { k: 'Payment', v: getPaymentModeLabel(paymentMode) },
@@ -885,8 +1669,13 @@ export default function Book() {
                 </div>
               )}
 
-              <button onClick={handleSubmit} disabled={isBlocked || !form.slot || !bookableSlots.includes(form.slot) || bookedSlots.includes(form.slot) || (form.bookingType === 'home' && !form.address.trim()) || loading} className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
-                {loading ? 'Booking...' : 'Confirm Booking'}
+              <button
+                onClick={handleSubmit}
+                disabled={isFacilityClosed || isBlocked || !form.slot || !bookableSlots.includes(form.slot) || bookedSlots.includes(form.slot) || (form.bookingType === 'home' && !form.address.trim()) || loading}
+                className="btn btn-primary"
+                style={{ width: '100%', justifyContent: 'center', ...(isFacilityClosed ? { opacity: 0.6, cursor: 'not-allowed' } : {}) }}
+              >
+                {loading ? 'Booking...' : isFacilityClosed ? (bookingSettings?.buttonLabel || 'Grooming Temporarily Paused') : 'Confirm Booking'}
               </button>
             </div>
           )}

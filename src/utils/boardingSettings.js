@@ -1,5 +1,6 @@
 // src/utils/boardingSettings.js
 import { doc, getDoc } from 'firebase/firestore'
+import { isEmergencyClosureActive } from './commonSettings'
 
 export const BOARDING_STATUS = {
   PENDING: 'pending',
@@ -24,6 +25,9 @@ export const DEFAULT_BOARDING_TERMS = [
 
 export const DEFAULT_BOARDING_TERMS_CLOSING = "Your pet's safety, comfort, and happiness are our priority! ❤️🐶🐱"
 
+export const DEFAULT_HOSTEL_ADDRESS = 'Laxmi nagar, Abhinav College Rd, behind balaji microcraft works, Narhe, Pune, Maharashtra 411041'
+export const DEFAULT_HOSTEL_MAP_URL = 'https://maps.app.goo.gl/KpXjqso8nBE5q8Jf8?g_st=iw'
+
 export const DEFAULT_BOARDING_SETTINGS = {
   dogDailyRate: 800,
   catDailyRate: 600,
@@ -32,6 +36,10 @@ export const DEFAULT_BOARDING_SETTINGS = {
   checkOutTimeDefault: '11:00 PM',
   lateCheckOutFee: 400,
   bannerImageUrl: '',
+  dogImageUrl: '',
+  catImageUrl: '',
+  hostelAddress: DEFAULT_HOSTEL_ADDRESS,
+  hostelMapUrl: DEFAULT_HOSTEL_MAP_URL,
   maxDogCapacity: 10,
   maxCatCapacity: 6,
   emergencyContactRequired: true,
@@ -103,14 +111,24 @@ export function normalizeBoardingSettings(data = {}) {
       ? Math.max(0, Number(data.lateCheckOutFee))
       : DEFAULT_BOARDING_SETTINGS.lateCheckOutFee,
     bannerImageUrl: String(data.bannerImageUrl || '').trim(),
+    dogImageUrl: String(data.dogImageUrl || data.dogAvatarUrl || '').trim(),
+    catImageUrl: String(data.catImageUrl || data.catAvatarUrl || '').trim(),
+    hostelAddress: String(data.hostelAddress !== undefined && data.hostelAddress !== null && data.hostelAddress !== '' ? data.hostelAddress : DEFAULT_HOSTEL_ADDRESS).trim(),
+    hostelMapUrl: String(data.hostelMapUrl !== undefined && data.hostelMapUrl !== null && data.hostelMapUrl !== '' ? data.hostelMapUrl : DEFAULT_HOSTEL_MAP_URL).trim(),
     maxDogCapacity: Math.max(1, Number(data.maxDogCapacity || DEFAULT_BOARDING_SETTINGS.maxDogCapacity)),
     maxCatCapacity: Math.max(1, Number(data.maxCatCapacity || DEFAULT_BOARDING_SETTINGS.maxCatCapacity)),
     emergencyContactRequired: data.emergencyContactRequired !== false,
     showNewBadge: data.showNewBadge !== false,
     acceptBookings: data.acceptBookings !== false,
     active: data.active !== false && data.acceptBookings !== false,
+    holidays: Array.isArray(data.holidays) ? data.holidays : [],
+    holidayLabels: typeof data.holidayLabels === 'object' && data.holidayLabels !== null ? data.holidayLabels : {},
     terms,
     termsClosingMessage,
+    emergencyClosure: Boolean(data.emergencyClosure),
+    emergencyNotice: String(data.emergencyNotice || '').trim(),
+    closureStartDate: String(data.closureStartDate || '').trim(),
+    reopenDate: String(data.reopenDate || '').trim(),
   }
 }
 
@@ -151,9 +169,29 @@ let cachedBoardingSettings = null
 let cachedBoardingSettingsTime = 0
 const CACHE_TTL_MS = 60 * 1000
 
+export function getCachedBoardingSettings() {
+  if (cachedBoardingSettings) return cachedBoardingSettings
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = localStorage.getItem('pawpaw_cached_boarding_settings')
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        cachedBoardingSettings = parsed
+        return parsed
+      }
+    } catch {}
+  }
+  return null
+}
+
 export function clearBoardingSettingsCache() {
   cachedBoardingSettings = null
   cachedBoardingSettingsTime = 0
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.removeItem('pawpaw_cached_boarding_settings')
+    } catch {}
+  }
 }
 
 export async function fetchBoardingSettings(db, forceRefresh = false) {
@@ -161,14 +199,90 @@ export async function fetchBoardingSettings(db, forceRefresh = false) {
   if (!forceRefresh && cachedBoardingSettings && (now - cachedBoardingSettingsTime < CACHE_TTL_MS)) {
     return cachedBoardingSettings
   }
+
+  // Check localStorage if memory cache was empty
+  if (!cachedBoardingSettings) {
+    const local = getCachedBoardingSettings()
+    if (local && !forceRefresh) {
+      cachedBoardingSettings = local
+      cachedBoardingSettingsTime = now
+    }
+  }
+
   try {
-    const snap = await getDoc(doc(db, 'settings', 'boardingSettings'))
-    const normalized = normalizeBoardingSettings(snap.exists() ? snap.data() : {})
+    let data = {}
+    try {
+      const snap = await getDoc(doc(db, 'settings', 'boardingSettings'))
+      if (snap.exists()) data = snap.data() || {}
+    } catch {}
+    const normalized = normalizeBoardingSettings(data)
+
+    // Merge universal holidays and emergency status from commonSettings AND bookingSettings
+    try {
+      const [commonSnap, legacySnap] = await Promise.all([
+        getDoc(doc(db, 'settings', 'commonSettings')).catch(() => null),
+        getDoc(doc(db, 'settings', 'bookingSettings')).catch(() => null),
+      ])
+
+      const setOfHolidays = new Set()
+      if (commonSnap && commonSnap.exists()) {
+        const cd = commonSnap.data() || {}
+        if (Array.isArray(cd.holidays)) {
+          cd.holidays.forEach(h => setOfHolidays.add(String(h).trim()))
+        }
+        if (cd.holidayLabels && typeof cd.holidayLabels === 'object') {
+          normalized.holidayLabels = cd.holidayLabels
+        }
+        const isEmergActive = isEmergencyClosureActive(cd)
+        const isBoardingDisabled = cd.servicesActive?.boarding === false
+        const customNotice = cd.serviceNotices?.boarding || ''
+
+        normalized.emergencyClosure = isEmergActive
+        normalized.isServicePaused = isBoardingDisabled
+        normalized.closureStartDate = cd.closureStartDate || ''
+        normalized.reopenDate = cd.reopenDate || ''
+
+        if (isEmergActive) {
+          normalized.emergencyNotice = cd.emergencyNotice || 'Paw Paw Centre is temporarily closed for new online bookings.'
+          normalized.acceptBookings = false
+          normalized.active = false
+          normalized.closureType = 'emergency'
+          normalized.closureTitle = 'Center Temporarily Closed for Bookings'
+          normalized.buttonLabel = 'Center Temporarily Closed'
+        } else if (isBoardingDisabled) {
+          normalized.emergencyNotice = customNotice || 'Pet Boarding service is temporarily paused for new reservations.'
+          normalized.acceptBookings = false
+          normalized.active = false
+          normalized.closureType = 'service_paused'
+          normalized.closureTitle = 'Pet Boarding Temporarily Paused'
+          normalized.buttonLabel = 'Pet Boarding Paused'
+        } else {
+          normalized.closureType = null
+          normalized.closureTitle = ''
+          normalized.buttonLabel = ''
+        }
+      }
+      if (legacySnap && legacySnap.exists()) {
+        const bd = legacySnap.data() || {}
+        if (Array.isArray(bd.holidays)) {
+          bd.holidays.forEach(h => setOfHolidays.add(String(h).trim()))
+        }
+      }
+      normalized.holidays = Array.from(setOfHolidays).filter(Boolean).sort()
+    } catch {
+      normalized.holidays = []
+    }
+
     cachedBoardingSettings = normalized
     cachedBoardingSettingsTime = now
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('pawpaw_cached_boarding_settings', JSON.stringify(normalized))
+      } catch {}
+    }
     return normalized
   } catch {
-    return normalizeBoardingSettings({})
+    return cachedBoardingSettings || normalizeBoardingSettings({})
   }
 }
 
@@ -188,6 +302,17 @@ export function calculateBoardingStay(checkInDate, checkInTime, checkOutDate, ch
     : petType === 'Dog'
       ? config.dogDailyRate
       : config.otherDailyRate
+
+  if (Array.isArray(config.holidays) && config.holidays.includes(checkInDate)) {
+    return {
+      valid: false,
+      error: 'Paw Paw is closed on this date (Holiday). Check-in is unavailable.',
+      days: 0,
+      nights: 0,
+      dailyRate: rate,
+      estimatedTotal: 0,
+    }
+  }
 
   if (!checkInDate || !checkOutDate) {
     return {
@@ -276,6 +401,8 @@ export function buildBoardingWhatsAppMessage(booking, shopName = 'Paw Paw Pet Gr
     (booking.emergencyContactPhone ? `*Emergency Contact:* ${booking.emergencyContactName || ''} - ${booking.emergencyContactPhone}\n` : '') +
     (booking.specialDietInstructions ? `*Diet Notes:* ${booking.specialDietInstructions}\n` : '') +
     (booking.additionalInstructions ? `*Instructions:* ${booking.additionalInstructions}\n` : '') +
+    (booking.hostelAddress ? `*Hostel Location:* ${booking.hostelAddress}\n` : '') +
+    (booking.hostelMapUrl ? `*Map Link:* ${booking.hostelMapUrl}\n` : '') +
     `\n_Boarding Request ID: #${idShort}_`
   )
 }

@@ -1,5 +1,7 @@
 // src/admin/AdminBoarding.jsx
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import Cropper from 'react-easy-crop'
 import {
   collection,
   doc,
@@ -23,8 +25,10 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Crop,
   Droplets,
   Edit3,
+  ExternalLink,
   Eye,
   FileText,
   Footprints,
@@ -41,6 +45,7 @@ import {
   Plus,
   PlusSquare,
   Receipt,
+  ReceiptText,
   RefreshCw,
   Scale,
   Search,
@@ -58,6 +63,7 @@ import {
   Bed,
   ImagePlus,
   Upload,
+  ZoomIn,
 } from 'lucide-react'
 import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
@@ -67,6 +73,8 @@ import Toast from '../components/Toast'
 import { uploadToCloudinary } from '../utils/cloudinary'
 import { IMAGE_FILE_ACCEPT, validateImageFile } from '../utils/imageCompression'
 import defaultBoardingHeroImg from '../assets/boarding-hero-pets.png'
+import defaultDogAvatar from '../assets/boarding-dog-avatar.png'
+import defaultCatAvatar from '../assets/boarding-cat-avatar.png'
 import {
   BOARDING_STATUS,
   buildBoardingWhatsAppMessage,
@@ -76,11 +84,14 @@ import {
   DEFAULT_BOARDING_TERMS,
   DEFAULT_BOARDING_TERMS_CLOSING,
   DEFAULT_BOARDING_SETTINGS,
+  DEFAULT_HOSTEL_ADDRESS,
+  DEFAULT_HOSTEL_MAP_URL,
   TIME_SLOT_OPTIONS,
   parseTimeStrToMinutes,
   isPastStandardCheckOut,
 } from '../utils/boardingSettings'
 import { fetchBusinessInfo } from '../utils/businessInfo'
+import { fetchSuperCoinSettings, calculateCoinsEarned, creditSuperCoins } from '../utils/superCoins'
 
 const STATUS_OPTS = ['all', 'pending', 'confirmed', 'checked_in', 'checked_out', 'cancelled']
 
@@ -100,6 +111,15 @@ const statusLabel = (st = 'pending') => {
 
 const money = (val) => Number(val || 0).toLocaleString('en-IN')
 const shortId = (id = '') => `#${id.slice(0, 8).toUpperCase()}`
+
+const getCustomerBoardingWhatsAppUrl = (booking, shopName, fallbackAdminNumber = '') => {
+  const raw = String(booking?.phone || booking?.customerPhone || '').replace(/\D/g, '')
+  const targetNumber = raw
+    ? (raw.length === 10 ? `91${raw}` : raw)
+    : String(fallbackAdminNumber || '').replace(/\D/g, '')
+  if (!targetNumber) return '#'
+  return `https://wa.me/${targetNumber}?text=${buildBoardingWhatsAppMessage(booking, shopName)}`
+}
 
 function formatTime12Hour(timeStr) {
   if (!timeStr) return ''
@@ -194,17 +214,85 @@ function formatPetAge(dob) {
   return dob
 }
 
+// Canvas-based sharp image crop helper
+const getCroppedImg = async (imageSrc, pixelCrop, fileName = 'boarding-image.jpg') => {
+  const image = new Image()
+  image.crossOrigin = 'anonymous'
+  if (imageSrc.startsWith('http')) {
+    image.src = imageSrc.includes('?') ? `${imageSrc}&_cors=${Date.now()}` : `${imageSrc}?_cors=${Date.now()}`
+  } else {
+    image.src = imageSrc
+  }
+
+  await new Promise((resolve, reject) => {
+    image.onload = resolve
+    image.onerror = (e) => reject(new Error('Failed to load image for cropping: ' + (e?.message || 'cross-origin error')))
+  })
+
+  const maxDim = 1200
+  let targetWidth = Math.round(pixelCrop.width)
+  let targetHeight = Math.round(pixelCrop.height)
+  if (targetWidth > maxDim || targetHeight > maxDim) {
+    if (targetWidth >= targetHeight) {
+      targetHeight = Math.round((targetHeight * maxDim) / targetWidth)
+      targetWidth = maxDim
+    } else {
+      targetWidth = Math.round((targetWidth * maxDim) / targetHeight)
+      targetHeight = maxDim
+    }
+  }
+
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')
+  canvas.width = targetWidth
+  canvas.height = targetHeight
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+
+  ctx.drawImage(
+    image,
+    pixelCrop.x,
+    pixelCrop.y,
+    pixelCrop.width,
+    pixelCrop.height,
+    0,
+    0,
+    targetWidth,
+    targetHeight
+  )
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        reject(new Error('Canvas export failed'))
+        return
+      }
+      const baseName = (fileName || 'image').replace(/\.[^/.]+$/, '')
+      resolve(new File([blob], `${baseName}-cropped.jpg`, { type: 'image/jpeg' }))
+    }, 'image/jpeg', 0.90)
+  })
+}
+
+let cachedBoardingData = null
+let cachedBoardingTime = 0
+const BOARDING_CACHE_TTL = 3 * 60 * 1000
+
 export default function AdminBoarding() {
   const { user } = useAuth()
   const { sendNotification } = useNotifications()
+  const navigate = useNavigate()
+  const { boardingId } = useParams()
+  const [searchParams] = useSearchParams()
+  const targetBoardingId = boardingId || searchParams.get('id')
 
-  const [bookings, setBookings] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [bookings, setBookings] = useState(() => cachedBoardingData || [])
+  const [loading, setLoading] = useState(() => !cachedBoardingData)
   const [updating, setUpdating] = useState(null)
 
   // Filters & Search state
   const [search, setSearch] = useState('')
   const [statusF, setStatusF] = useState('all')
+  const [quickFilter, setQuickFilter] = useState('all') // 'all' | 'in_kennel' | 'arriving_today' | 'leaving_today'
   const [dateRangeF, setDateRangeF] = useState('all')
   const [customDateFrom, setCustomDateFrom] = useState('')
   const [customDateTo, setCustomDateTo] = useState('')
@@ -249,6 +337,15 @@ export default function AdminBoarding() {
   const [savingSettings, setSavingSettings] = useState(false)
   const [termsViewMode, setTermsViewMode] = useState('items') // 'items' | 'text'
 
+  // Cropper state for Boarding Visuals (Banner, Dog Avatar, Cat Avatar)
+  const [cropData, setCropData] = useState(null) // { src, fileName, field, label, defaultAspect, shape }
+  const [crop, setCrop] = useState({ x: 0, y: 0 })
+  const [zoom, setZoom] = useState(1)
+  const [croppedAreaPixels, setCroppedAreaPixels] = useState(null)
+  const [cropperAspect, setCropperAspect] = useState(1)
+  const [uploadingImageField, setUploadingImageField] = useState(null)
+  const [optimizingImageField, setOptimizingImageField] = useState(null)
+
   // UI state
   const [toastMessage, setToastMessage] = useState('')
   const [toastType, setToastType] = useState('success')
@@ -275,23 +372,69 @@ export default function AdminBoarding() {
     }
   }, [selectedBooking, showFilterDrawer, checkInModal, checkoutModal, cancelTarget, showSettingsModal])
 
-  const fetchBoardings = async () => {
-    setLoading(true)
+  const handleCloseDetails = useCallback(() => {
+    setSelectedBooking(null)
+    setIsEditing(false)
+    if (targetBoardingId) {
+      navigate('/admin/boarding')
+    }
+  }, [targetBoardingId, navigate])
+
+  useEffect(() => {
+    if (!targetBoardingId) return
+    const match = bookings.find(b => b.id === targetBoardingId)
+    if (match) {
+      setSelectedBooking(match)
+      setIsEditing(false)
+    } else {
+      getDoc(doc(db, 'boardingBookings', targetBoardingId)).then(snap => {
+        if (snap.exists()) {
+          setSelectedBooking({ id: snap.id, ...snap.data() })
+          setIsEditing(false)
+        }
+      }).catch(err => console.error('Failed to load boarding booking:', err))
+    }
+  }, [targetBoardingId, bookings])
+
+  const fetchBoardings = async (isBackground = false) => {
+    const isFresh = cachedBoardingData && (Date.now() - cachedBoardingTime < BOARDING_CACHE_TTL)
+    if (isFresh && !isBackground) {
+      setBookings(cachedBoardingData)
+      setLoading(false)
+      fetchBoardings(true)
+      return
+    }
+
+    if (!isBackground && !cachedBoardingData) {
+      setLoading(true)
+    }
+
+    const safetyTimer = setTimeout(() => {
+      setLoading(false)
+    }, 4500)
+
     try {
       const q = query(collection(db, 'boardingBookings'), orderBy('createdAt', 'desc'))
       const snap = await getDocs(q)
-      setBookings(snap.docs.map(d => ({ id: d.id, ...d.data() })))
+      const rows = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      setBookings(rows)
+      cachedBoardingData = rows
+      cachedBoardingTime = Date.now()
     } catch {
       try {
         const snap2 = await getDocs(collection(db, 'boardingBookings'))
         const r = snap2.docs.map(d => ({ id: d.id, ...d.data() }))
         r.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0))
         setBookings(r)
+        cachedBoardingData = r
+        cachedBoardingTime = Date.now()
       } catch (err) {
         console.error('Fetch boarding error:', err)
       }
+    } finally {
+      clearTimeout(safetyTimer)
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   useEffect(() => {
@@ -311,12 +454,34 @@ export default function AdminBoarding() {
   }, [toastMessage])
 
   const patchLocal = (id, patch) => {
-    setBookings(prev => prev.map(b => b.id === id ? { ...b, ...patch } : b))
+    setBookings(prev => {
+      const next = prev.map(b => b.id === id ? { ...b, ...patch } : b)
+      cachedBoardingData = next
+      return next
+    })
     setSelectedBooking(prev => prev?.id === id ? { ...prev, ...patch } : prev)
   }
 
+  const todayStr = useMemo(() => {
+    const now = new Date()
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  }, [])
+
+  const inKennelCount = useMemo(() => {
+    return bookings.filter(b => b.status === 'checked_in').length
+  }, [bookings])
+
+  const arrivingTodayCount = useMemo(() => {
+    return bookings.filter(b => b.checkInDate === todayStr && b.status !== 'cancelled' && b.status !== 'checked_out').length
+  }, [bookings, todayStr])
+
+  const leavingTodayCount = useMemo(() => {
+    return bookings.filter(b => b.checkOutDate === todayStr && b.status !== 'cancelled').length
+  }, [bookings, todayStr])
+
   const hasActiveFilters = useMemo(() => {
     return (
+      quickFilter !== 'all' ||
       statusF !== 'all' ||
       dateRangeF !== 'all' ||
       petTypeF !== 'all' ||
@@ -324,9 +489,10 @@ export default function AdminBoarding() {
       amountRangeF !== 'all' ||
       sortBy !== 'latest'
     )
-  }, [statusF, dateRangeF, petTypeF, customerF, amountRangeF, sortBy])
+  }, [quickFilter, statusF, dateRangeF, petTypeF, customerF, amountRangeF, sortBy])
 
   const clearAllFilters = () => {
+    setQuickFilter('all')
     setStatusF('all')
     setDateRangeF('all')
     setCustomDateFrom('')
@@ -340,6 +506,15 @@ export default function AdminBoarding() {
 
   const filtered = useMemo(() => {
     let r = [...bookings]
+
+    // Quick schedule run-sheet filters
+    if (quickFilter === 'in_kennel') {
+      r = r.filter(b => b.status === 'checked_in')
+    } else if (quickFilter === 'arriving_today') {
+      r = r.filter(b => b.checkInDate === todayStr && b.status !== 'cancelled')
+    } else if (quickFilter === 'leaving_today') {
+      r = r.filter(b => b.checkOutDate === todayStr && b.status !== 'cancelled')
+    }
 
     // Status filter
     if (statusF !== 'all') {
@@ -432,7 +607,7 @@ export default function AdminBoarding() {
     })
 
     return r
-  }, [bookings, statusF, petTypeF, customerF, search, dateRangeF, customDateFrom, customDateTo, amountRangeF, sortBy])
+  }, [bookings, quickFilter, todayStr, statusF, petTypeF, customerF, search, dateRangeF, customDateFrom, customDateTo, amountRangeF, sortBy])
 
   const stats = useMemo(() => {
     const total = bookings.length
@@ -569,7 +744,9 @@ export default function AdminBoarding() {
     const recalculated = getRecalculatedStay(b, defaultDate)
     const previousCollected = Number(b.amountCollected || 0)
     const existingFoodCharge = Number(b.specialFoodCharge || 0)
-    const totalStay = recalculated.baseTotal + existingFoodCharge + defaultLateFee
+    const discountAmt = Number(b.discountAmount || 0)
+    const netBaseTotal = Math.max(0, recalculated.baseTotal - discountAmt)
+    const totalStay = netBaseTotal + existingFoodCharge + defaultLateFee
     const remaining = Math.max(0, totalStay - previousCollected)
     setCheckoutAmount(String(remaining))
   }
@@ -606,7 +783,9 @@ export default function AdminBoarding() {
       ? alreadyFood
       : ((isPawPawFood && Number(checkoutFoodChargeInput) > 0) ? Math.round(Number(checkoutFoodChargeInput)) : 0)
 
-    const newTotalStay = recalculated.baseTotal + effectiveFood + fee
+    const discountAmt = Number(checkoutModal.discountAmount || 0)
+    const netBaseTotal = Math.max(0, recalculated.baseTotal - discountAmt)
+    const newTotalStay = netBaseTotal + effectiveFood + fee
     const prevCollected = Number(checkoutModal.amountCollected || 0)
     setCheckoutAmount(String(Math.max(0, newTotalStay - prevCollected)))
   }
@@ -624,6 +803,8 @@ export default function AdminBoarding() {
     const effectiveStayDays = recalculated.days
     const effectiveStayNights = recalculated.nights
     const effectiveBaseTotal = recalculated.baseTotal
+    const discountAmt = Number(checkoutModal.discountAmount || 0)
+    const netBaseTotal = Math.max(0, effectiveBaseTotal - discountAmt)
 
     const additionalAmt = Number(checkoutAmount) || 0
     const previousCollected = Number(checkoutModal.amountCollected || 0)
@@ -645,13 +826,14 @@ export default function AdminBoarding() {
 
       const effectiveFoodCharge = hasRecordedAtCheckIn ? alreadyRecordedFoodCharge : newlyAddedFoodCharge
       const effectiveLateFee = isLateCheckOutDetected ? Math.max(0, Math.round(Number(checkoutLateFeeInput) || 0)) : 0
-      const finalTotalAmount = effectiveBaseTotal + effectiveFoodCharge + effectiveLateFee
+      const finalTotalAmount = netBaseTotal + effectiveFoodCharge + effectiveLateFee
 
       const patch = {
         status: BOARDING_STATUS.CHECKED_OUT,
         stayDays: effectiveStayDays,
         stayNights: effectiveStayNights,
-        estimatedTotal: effectiveBaseTotal,
+        originalSubtotal: effectiveBaseTotal,
+        estimatedTotal: netBaseTotal,
         amountCollected: finalTotalCollected,
         totalAmount: finalTotalAmount,
         actualCheckOutDate: String(actualCheckOutDate).trim(),
@@ -680,6 +862,28 @@ export default function AdminBoarding() {
 
       await updateDoc(doc(db, 'boardingBookings', checkoutModal.id), patch)
       patchLocal(checkoutModal.id, { ...patch, updatedAt: new Date(), checkedOutAt: new Date() })
+
+      if (checkoutModal.userId && !checkoutModal.superCoinsCredited) {
+        try {
+          const scSettings = await fetchSuperCoinSettings(db)
+          const earnedCoins = calculateCoinsEarned(finalTotalCollected || netBaseTotal || 0, scSettings, 1)
+          if (earnedCoins > 0) {
+            await creditSuperCoins(db, {
+              userId: checkoutModal.userId,
+              coins: earnedCoins,
+              bookingId: checkoutModal.id,
+              serviceType: 'boarding',
+              description: `Earned on Pet Boarding stay #${checkoutModal.id.slice(0, 6).toUpperCase()}`
+            })
+            await updateDoc(doc(db, 'boardingBookings', checkoutModal.id), {
+              superCoinsCredited: true,
+              superCoinsEarned: earnedCoins
+            }).catch(() => {})
+          }
+        } catch (scErr) {
+          console.warn('SuperCoins credit failed:', scErr)
+        }
+      }
 
       if (checkoutModal.userId) {
         await sendNotification(checkoutModal.userId, {
@@ -838,6 +1042,84 @@ export default function AdminBoarding() {
     }))
   }
 
+  const onCropComplete = useCallback((_croppedArea, pixels) => {
+    setCroppedAreaPixels(pixels)
+  }, [])
+
+  const handleSelectImageForCrop = (file, field, label, defaultAspect = 1, shape = 'rect') => {
+    if (!file) return
+    try {
+      validateImageFile(file)
+    } catch (err) {
+      setBannerUploadError(err.message)
+      return
+    }
+    setBannerUploadError('')
+
+    const reader = new FileReader()
+    reader.onload = () => {
+      setCrop({ x: 0, y: 0 })
+      setZoom(1)
+      setCroppedAreaPixels(null)
+      setCropperAspect(defaultAspect)
+      setCropData({
+        src: reader.result,
+        fileName: file.name,
+        field,
+        label,
+        defaultAspect,
+        shape,
+      })
+    }
+    reader.readAsDataURL(file)
+  }
+
+  const handleOpenExistingCropper = (imageUrl, field, label, defaultAspect = 1, shape = 'rect') => {
+    if (!imageUrl) return
+    setBannerUploadError('')
+    setCrop({ x: 0, y: 0 })
+    setZoom(1)
+    setCroppedAreaPixels(null)
+    setCropperAspect(defaultAspect)
+    setCropData({
+      src: imageUrl,
+      fileName: `${field}.jpg`,
+      field,
+      label,
+      defaultAspect,
+      shape,
+    })
+  }
+
+  const handleCropConfirm = async () => {
+    if (!cropData || !croppedAreaPixels) return
+
+    const { field, fileName, src, label } = cropData
+    setUploadingImageField(field)
+    setBannerUploadError('')
+
+    try {
+      const croppedFile = await getCroppedImg(src, croppedAreaPixels, fileName)
+
+      const url = await uploadToCloudinary(croppedFile, {
+        onOptimizeStart: () => setOptimizingImageField(field),
+        onOptimizeEnd: () => setOptimizingImageField(null),
+      })
+
+      setSettingsDraft(p => ({ ...p, [field]: url }))
+      setToastType('success')
+      setToastMessage(`${label} cropped & uploaded! Click "Save Settings" to persist.`)
+      setCropData(null)
+      setCrop({ x: 0, y: 0 })
+      setZoom(1)
+    } catch (err) {
+      setBannerUploadError(err.message || 'Image crop/upload failed. Please try again.')
+    } finally {
+      setOptimizingImageField(null)
+      setUploadingImageField(null)
+    }
+  }
+
   const handleBannerUpload = async (file) => {
     if (!file) return
     try {
@@ -921,6 +1203,10 @@ export default function AdminBoarding() {
         checkOutTimeDefault: String(settingsDraft.checkOutTimeDefault || '11:00 PM').trim(),
         lateCheckOutFee: lateFee,
         bannerImageUrl: String(settingsDraft.bannerImageUrl || '').trim(),
+        dogImageUrl: String(settingsDraft.dogImageUrl || '').trim(),
+        catImageUrl: String(settingsDraft.catImageUrl || '').trim(),
+        hostelAddress: String(settingsDraft.hostelAddress !== undefined && settingsDraft.hostelAddress !== null ? settingsDraft.hostelAddress : DEFAULT_HOSTEL_ADDRESS).trim(),
+        hostelMapUrl: String(settingsDraft.hostelMapUrl !== undefined && settingsDraft.hostelMapUrl !== null ? settingsDraft.hostelMapUrl : DEFAULT_HOSTEL_MAP_URL).trim(),
         acceptBookings: settingsDraft.acceptBookings !== false,
         showNewBadge: settingsDraft.showNewBadge !== false,
         terms: cleanedTerms,
@@ -968,12 +1254,31 @@ export default function AdminBoarding() {
         }
       )
 
+      const estTotal = editForm.estimatedTotal !== undefined && editForm.estimatedTotal !== ''
+        ? Number(editForm.estimatedTotal)
+        : (stayCalc.estimatedTotal || 0)
+
+      const foodCharge = Number(editForm.specialFoodCharge || 0)
+      const lateFee = Number(editForm.lateCheckOutCharge || 0)
+      const computedTotal = estTotal + foodCharge + lateFee
+      const totalAmt = editForm.totalAmount !== undefined && editForm.totalAmount !== ''
+        ? Number(editForm.totalAmount)
+        : computedTotal
+
+      const amtCollected = Number(editForm.amountCollected || 0)
+      const advAmount = Number(editForm.advanceAmount || 0)
+
       const patch = {
         ...editForm,
         stayDays: stayCalc.days || editForm.stayDays || 1,
         stayNights: stayCalc.nights || editForm.stayNights || 0,
         dailyRate: Number(editForm.dailyRate) || stayCalc.dailyRate || 800,
-        estimatedTotal: stayCalc.estimatedTotal || editForm.estimatedTotal || 0,
+        estimatedTotal: estTotal,
+        totalAmount: totalAmt,
+        amountCollected: amtCollected,
+        advanceAmount: advAmount,
+        specialFoodCharge: foodCharge,
+        lateCheckOutCharge: lateFee,
         updatedAt: serverTimestamp(),
       }
       delete patch.id
@@ -1008,9 +1313,6 @@ export default function AdminBoarding() {
           </div>
           <div>
             <h1 className="header-title">Pet Boarding Reservations</h1>
-            <p className="header-subtitle">
-              Manage overnight pet stays, check-ins, check-outs, and customer care instructions.
-            </p>
           </div>
         </div>
 
@@ -1108,10 +1410,56 @@ export default function AdminBoarding() {
         </button>
       </div>
 
+      {/* Quick Run Sheet Filter Pills */}
+      <div className="admin-quick-filter-scroll" role="tablist" aria-label="Quick boarding schedule filter">
+        <button
+          type="button"
+          className={`admin-quick-pill ${quickFilter === 'all' ? 'active' : ''}`}
+          onClick={() => setQuickFilter('all')}
+        >
+          All Stays
+        </button>
+        <button
+          type="button"
+          className={`admin-quick-pill ${quickFilter === 'in_kennel' ? 'active' : ''}`}
+          onClick={() => setQuickFilter(prev => prev === 'in_kennel' ? 'all' : 'in_kennel')}
+          title="Pets currently checked in"
+        >
+          <Bed size={13} />
+          <span>In Hostel Now</span>
+          <span className="admin-quick-pill-count">{inKennelCount}</span>
+        </button>
+        <button
+          type="button"
+          className={`admin-quick-pill ${quickFilter === 'arriving_today' ? 'active' : ''}`}
+          onClick={() => setQuickFilter(prev => prev === 'arriving_today' ? 'all' : 'arriving_today')}
+          title="Pets arriving today"
+        >
+          <LogIn size={13} />
+          <span>Arriving Today</span>
+          <span className="admin-quick-pill-count">{arrivingTodayCount}</span>
+        </button>
+        <button
+          type="button"
+          className={`admin-quick-pill ${quickFilter === 'leaving_today' ? 'active' : ''}`}
+          onClick={() => setQuickFilter(prev => prev === 'leaving_today' ? 'all' : 'leaving_today')}
+          title="Pets checking out today"
+        >
+          <LogOut size={13} />
+          <span>Leaving Today</span>
+          <span className="admin-quick-pill-count">{leavingTodayCount}</span>
+        </button>
+      </div>
+
       {/* Booking count row */}
       <div className="boarding-count-row">
         <span className="boarding-results-count">
           <strong>{filtered.length}</strong> {filtered.length === 1 ? 'Booking' : 'Bookings'}
+          {quickFilter !== 'all' && (
+            <span style={{ marginLeft: '8px', fontSize: '12px', color: 'var(--accent)', fontWeight: 600 }}>
+              ({quickFilter === 'in_kennel' ? 'Currently in facility' : quickFilter === 'arriving_today' ? "Today's check-ins" : "Today's check-outs"})
+            </span>
+          )}
         </span>
       </div>
 
@@ -1234,6 +1582,16 @@ export default function AdminBoarding() {
                       <strong className="strip-val amount">
                         ₹{money(b.totalAmount || (Number(b.estimatedTotal || 0) + Number(b.specialFoodCharge || 0)))}
                       </strong>
+                      {b.couponCode && (
+                        <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--accent)', display: 'inline-flex', alignItems: 'center', gap: '3px', marginTop: '2px' }}>
+                          <Tag size={10} /> {b.couponCode} (-₹{money(b.discountAmount || 0)})
+                        </span>
+                      )}
+                      {b.superCoinsUsed > 0 && (
+                        <span style={{ fontSize: '10.5px', fontWeight: 800, color: '#b45309', display: 'inline-flex', alignItems: 'center', gap: '3px', marginTop: '2px' }}>
+                          🪙 {b.superCoinsUsed} coins (-₹{money(b.superCoinsDiscount || b.superCoinsUsed)})
+                        </span>
+                      )}
                       {Number(b.specialFoodCharge || 0) > 0 && (
                         <span className="strip-sub" style={{ color: '#16a34a' }}>
                           inc. ₹{money(b.specialFoodCharge)} food
@@ -1319,12 +1677,37 @@ export default function AdminBoarding() {
                         <Eye size={15} />
                         <span>View Details</span>
                       </button>
-                      {adminWhatsappNumber && (
+                      {(isCheckedOut || b.status === 'completed') && (
+                        <button
+                          type="button"
+                          className="card-action-btn invoice"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            background: 'rgba(212, 175, 55, 0.12)',
+                            color: 'var(--accent)',
+                            border: '1px solid rgba(212, 175, 55, 0.3)',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            borderRadius: '8px',
+                            padding: '6px 12px',
+                            fontSize: '13px'
+                          }}
+                          onClick={() => navigate(`/admin/invoices?mode=boarding&id=${b.id}`)}
+                          title="Invoice"
+                        >
+                          <ReceiptText size={15} />
+                          <span>Invoice</span>
+                        </button>
+                      )}
+                      {(b.phone || adminWhatsappNumber) && (
                         <a
-                          href={`https://wa.me/${adminWhatsappNumber}?text=${buildBoardingWhatsAppMessage(b, shopName)}`}
+                          href={getCustomerBoardingWhatsAppUrl(b, shopName, adminWhatsappNumber)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="card-action-btn whatsapp"
+                          title={b.phone ? `WhatsApp customer: ${b.phone}` : 'Send details to WhatsApp'}
                         >
                           <MessageCircle size={15} />
                           <span>WhatsApp</span>
@@ -1491,24 +1874,66 @@ export default function AdminBoarding() {
           BOARDING RESERVATION DETAILS MODAL (Matches Screenshot 1)
           ============================================================ */}
       {selectedBooking && (
-        <div className="modal-overlay" onClick={() => { setSelectedBooking(null); setIsEditing(false) }}>
+        <div className="modal-overlay" onClick={handleCloseDetails}>
           <div className="boarding-details-modal" onClick={e => e.stopPropagation()}>
             {/* Modal Header */}
             <div className="details-modal-header">
-              {/* Row 1: Title on left, actions on right */}
+              {/* Row 1: Title on left, Close button on right */}
               <div className="details-header-top-row">
                 <h2 className="details-title">
                   {isEditing ? 'Edit Boarding Reservation' : 'Boarding Reservation'}
                 </h2>
 
+                <button
+                  type="button"
+                  className="details-close-btn"
+                  onClick={handleCloseDetails}
+                  aria-label="Close modal"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {/* Row 2: Status badge and Reservation ID on left, Quick Actions on right */}
+              <div className="details-header-sub-row">
+                <div className="details-header-badges">
+                  <span className={`boarding-status-pill ${selectedBooking.status || 'pending'}`}>
+                    {selectedBooking.status === 'checked_out' && <CheckCircle2 size={13} />}
+                    {selectedBooking.status === 'checked_in' && <LogIn size={13} />}
+                    {selectedBooking.status === 'confirmed' && <Check size={13} />}
+                    {selectedBooking.status === 'cancelled' && <X size={13} />}
+                    <span>{statusLabel(selectedBooking.status)}</span>
+                  </span>
+                  <span className="details-ref-id">{shortId(selectedBooking.id)}</span>
+                </div>
+
                 <div className="header-actions-row">
-                  {!isEditing && adminWhatsappNumber && (
+                  {!isEditing && (selectedBooking.status === 'checked_out' || selectedBooking.status === 'completed') && (
+                    <button
+                      type="button"
+                      className="details-header-btn invoice"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        background: 'rgba(212, 175, 55, 0.12)',
+                        color: 'var(--accent)',
+                        border: '1px solid rgba(212, 175, 55, 0.3)',
+                      }}
+                      onClick={() => navigate(`/admin/invoices?mode=boarding&id=${selectedBooking.id}`)}
+                      aria-label="Generate Invoice"
+                    >
+                      <ReceiptText size={14} /> <span>Invoice</span>
+                    </button>
+                  )}
+                  {!isEditing && (selectedBooking.phone || adminWhatsappNumber) && (
                     <a
-                      href={`https://wa.me/${adminWhatsappNumber}?text=${buildBoardingWhatsAppMessage(selectedBooking, shopName)}`}
+                      href={getCustomerBoardingWhatsAppUrl(selectedBooking, shopName, adminWhatsappNumber)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="details-header-btn whatsapp"
                       aria-label="Send details to WhatsApp"
+                      title={selectedBooking.phone ? `WhatsApp customer: ${selectedBooking.phone}` : 'Send details to WhatsApp'}
                     >
                       <MessageCircle size={14} /> <span>WhatsApp</span>
                     </a>
@@ -1532,28 +1957,7 @@ export default function AdminBoarding() {
                       Cancel
                     </button>
                   )}
-
-                  <button
-                    type="button"
-                    className="details-close-btn"
-                    onClick={() => { setSelectedBooking(null); setIsEditing(false) }}
-                    aria-label="Close modal"
-                  >
-                    <X size={18} />
-                  </button>
                 </div>
-              </div>
-
-              {/* Row 2: Status badge and Reservation ID on the same line */}
-              <div className="details-header-sub-row">
-                <span className={`boarding-status-pill ${selectedBooking.status || 'pending'}`}>
-                  {selectedBooking.status === 'checked_out' && <CheckCircle2 size={13} />}
-                  {selectedBooking.status === 'checked_in' && <LogIn size={13} />}
-                  {selectedBooking.status === 'confirmed' && <Check size={13} />}
-                  {selectedBooking.status === 'cancelled' && <X size={13} />}
-                  <span>{statusLabel(selectedBooking.status)}</span>
-                </span>
-                <span className="details-ref-id">{shortId(selectedBooking.id)}</span>
               </div>
             </div>
 
@@ -1732,10 +2136,10 @@ export default function AdminBoarding() {
                           Hostel Drop-off & Pick-up Location
                         </div>
                         <div style={{ fontSize: '11.5px', color: 'var(--muted, #4B5563)', lineHeight: 1.45, marginBottom: '6px' }}>
-                          {selectedBooking.hostelAddress || shopAddress || 'Paw Paw Pet Boarding Facility, Pune'}
+                          {selectedBooking.hostelAddress || savedSettings?.hostelAddress || DEFAULT_HOSTEL_ADDRESS}
                         </div>
                         <a
-                          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedBooking.hostelAddress || shopAddress || 'Paw Paw Pet Boarding Facility, Pune')}`}
+                          href={selectedBooking.hostelMapUrl || (selectedBooking.hostelAddress ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedBooking.hostelAddress)}` : (savedSettings?.hostelMapUrl || DEFAULT_HOSTEL_MAP_URL))}
                           target="_blank"
                           rel="noopener noreferrer"
                           style={{
@@ -1760,6 +2164,31 @@ export default function AdminBoarding() {
                         <span className="billing-label"><Tag size={14} /> Daily Rate</span>
                         <strong className="billing-val">₹{money(selectedBooking.dailyRate || 800)}</strong>
                       </div>
+
+                      {Number(selectedBooking.originalSubtotal || 0) > 0 && selectedBooking.couponCode && (
+                        <div className="billing-item">
+                          <span className="billing-label"><Receipt size={14} /> Subtotal</span>
+                          <strong className="billing-val">₹{money(selectedBooking.originalSubtotal)}</strong>
+                        </div>
+                      )}
+
+                      {selectedBooking.couponCode && (
+                        <div className="billing-item">
+                          <span className="billing-label"><Tag size={14} /> Coupon Applied</span>
+                          <strong className="billing-val" style={{ color: '#10b981' }}>
+                            {selectedBooking.couponCode} (-₹{money(selectedBooking.discountAmount || 0)})
+                          </strong>
+                        </div>
+                      )}
+
+                      {selectedBooking.superCoinsUsed > 0 && (
+                        <div className="billing-item">
+                          <span className="billing-label">🪙 SuperCoins Redeemed</span>
+                          <strong className="billing-val" style={{ color: '#d97706' }}>
+                            {selectedBooking.superCoinsUsed} coins (-₹{money(selectedBooking.superCoinsDiscount || selectedBooking.superCoinsUsed)})
+                          </strong>
+                        </div>
+                      )}
 
                       <div className="billing-item">
                         <span className="billing-label"><Receipt size={14} /> Base Boarding Stay</span>
@@ -1926,90 +2355,60 @@ export default function AdminBoarding() {
                   </div>
                 </>
               ) : (
-                /* EDIT FORM (Controlled by the single Edit button) */
+                /* EDIT FORM — Essential Stay & Payment details only, ultra-compact matching details style */
                 <div className="boarding-edit-form">
-                  <div className="boarding-section-card">
-                    <h4 className="edit-sec-title">Pet Details</h4>
-                    <div className="filter-two-col">
-                      <div>
-                        <label className="edit-input-label">Pet Name</label>
-                        <input
-                          className="input"
-                          value={editForm.petName || ''}
-                          onChange={e => setEditForm(p => ({ ...p, petName: e.target.value }))}
-                        />
+                  {/* COMPACT SUMMARY HERO */}
+                  <div className="boarding-section-card" style={{ padding: '12px 14px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '50%', overflow: 'hidden', flexShrink: 0, background: 'var(--accent-bg)', border: '1.5px solid var(--accent-border)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          {editForm.petPhotoUrl || selectedBooking.petPhotoUrl ? (
+                            <img
+                              src={editForm.petPhotoUrl || selectedBooking.petPhotoUrl}
+                              alt={editForm.petName || 'Pet'}
+                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                              onError={e => {
+                                e.currentTarget.style.display = 'none'
+                                if (e.currentTarget.nextSibling) e.currentTarget.nextSibling.style.display = 'flex'
+                              }}
+                            />
+                          ) : null}
+                          <div style={{ display: (editForm.petPhotoUrl || selectedBooking.petPhotoUrl) ? 'none' : 'flex', color: 'var(--accent)' }}>
+                            <PawPrint size={20} />
+                          </div>
+                        </div>
+
+                        <div style={{ minWidth: 0 }}>
+                          <strong style={{ fontSize: '15.5px', color: 'var(--text)', display: 'block', lineHeight: 1.2 }}>
+                            {editForm.petName || selectedBooking.petName || 'Pet'}
+                          </strong>
+                          <div style={{ fontSize: '11.5px', color: 'var(--muted)', marginTop: '2px', lineHeight: 1.3 }}>
+                            {editForm.petType || 'Pet'} {editForm.petBreed ? `• ${editForm.petBreed}` : ''}
+                          </div>
+                          <div style={{ fontSize: '11.5px', color: 'var(--text)', fontWeight: 600, marginTop: '1px' }}>
+                            Owner: <span style={{ color: 'var(--accent)', fontWeight: 700 }}>{editForm.ownerName || selectedBooking.ownerName || 'N/A'}</span>
+                          </div>
+                        </div>
                       </div>
-                      <div>
-                        <label className="edit-input-label">Pet Type</label>
-                        <select
-                          className="input"
-                          value={editForm.petType || 'Dog'}
-                          onChange={e => setEditForm(p => ({ ...p, petType: e.target.value }))}
-                        >
-                          <option value="Dog">Dog</option>
-                          <option value="Cat">Cat</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className="edit-input-label">Breed</label>
-                        <input
-                          className="input"
-                          value={editForm.petBreed || ''}
-                          onChange={e => setEditForm(p => ({ ...p, petBreed: e.target.value }))}
-                        />
-                      </div>
-                      <div>
-                        <label className="edit-input-label">Weight (kg)</label>
-                        <input
-                          className="input"
-                          value={editForm.petWeight || ''}
-                          onChange={e => setEditForm(p => ({ ...p, petWeight: e.target.value }))}
-                        />
-                      </div>
+
+                      {(editForm.phone || selectedBooking.phone) && (
+                        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--accent)', background: 'var(--accent-bg)', border: '1px solid var(--accent-border)', padding: '4px 10px', borderRadius: '999px', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                          {editForm.phone || selectedBooking.phone}
+                        </div>
+                      )}
                     </div>
                   </div>
 
+                  {/* STAY DATES & TIMES (Side-by-side) */}
                   <div className="boarding-section-card">
-                    <h4 className="edit-sec-title">Owner & Emergency Contact</h4>
-                    <div className="filter-two-col">
-                      <div>
-                        <label className="edit-input-label">Owner Name</label>
-                        <input
-                          className="input"
-                          value={editForm.ownerName || ''}
-                          onChange={e => setEditForm(p => ({ ...p, ownerName: e.target.value }))}
-                        />
+                    <div className="section-card-header">
+                      <div className="section-icon-wrap calendar">
+                        <Calendar size={15} />
                       </div>
-                      <div>
-                        <label className="edit-input-label">Phone Number</label>
-                        <input
-                          className="input"
-                          value={editForm.phone || ''}
-                          onChange={e => setEditForm(p => ({ ...p, phone: e.target.value }))}
-                        />
-                      </div>
-                      <div>
-                        <label className="edit-input-label">Email</label>
-                        <input
-                          className="input"
-                          value={editForm.userEmail || ''}
-                          onChange={e => setEditForm(p => ({ ...p, userEmail: e.target.value }))}
-                        />
-                      </div>
-                      <div>
-                        <label className="edit-input-label">Emergency Phone</label>
-                        <input
-                          className="input"
-                          value={editForm.emergencyContactPhone || ''}
-                          onChange={e => setEditForm(p => ({ ...p, emergencyContactPhone: e.target.value }))}
-                        />
-                      </div>
+                      <h3>Stay Schedule & Dates</h3>
                     </div>
-                  </div>
 
-                  <div className="boarding-section-card">
-                    <h4 className="edit-sec-title">Stay Dates & Daily Rate</h4>
-                    <div className="filter-two-col">
+                    <div className="edit-form-grid">
                       <div>
                         <label className="edit-input-label">Check-In Date</label>
                         <input
@@ -2044,44 +2443,109 @@ export default function AdminBoarding() {
                           onChange={e => setEditForm(p => ({ ...p, checkOutTime: e.target.value }))}
                         />
                       </div>
+                      {/* Actual Check-out fields shown only when reservation is completed / checked-out */}
+                      {(editForm.status === 'checked_out' || editForm.status === 'completed' || selectedBooking.status === 'checked_out' || selectedBooking.status === 'completed') && (
+                        <>
+                          <div>
+                            <label className="edit-input-label">Actual Check-Out Date</label>
+                            <input
+                              type="date"
+                              className="input"
+                              value={editForm.actualCheckOutDate || ''}
+                              onChange={e => setEditForm(p => ({ ...p, actualCheckOutDate: e.target.value }))}
+                            />
+                          </div>
+                          <div>
+                            <label className="edit-input-label">Actual Check-Out Time</label>
+                            <input
+                              className="input"
+                              value={editForm.actualCheckOutTime || ''}
+                              placeholder="e.g. 06:30 PM"
+                              onChange={e => setEditForm(p => ({ ...p, actualCheckOutTime: e.target.value }))}
+                            />
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* BILLING & PAYMENT AMOUNTS (Side-by-side) */}
+                  <div className="boarding-section-card">
+                    <div className="section-card-header">
+                      <div className="section-icon-wrap wallet">
+                        <Wallet size={15} />
+                      </div>
+                      <h3>Billing & Payment Amounts</h3>
+                    </div>
+
+                    <div className="edit-form-grid">
                       <div>
                         <label className="edit-input-label">Daily Rate (₹)</label>
                         <input
                           type="number"
                           className="input"
-                          value={editForm.dailyRate || 800}
+                          value={editForm.dailyRate !== undefined ? editForm.dailyRate : 800}
                           onChange={e => setEditForm(p => ({ ...p, dailyRate: Number(e.target.value) }))}
                         />
                       </div>
-                    </div>
-                  </div>
-
-                  <div className="boarding-section-card">
-                    <h4 className="edit-sec-title">Health & Instructions</h4>
-                    <div style={{ display: 'grid', gap: '10px' }}>
                       <div>
-                        <label className="edit-input-label">Vaccination Status</label>
+                        <label className="edit-input-label">Base Stay Total (₹)</label>
                         <input
+                          type="number"
                           className="input"
-                          value={editForm.vaccinationStatus || ''}
-                          onChange={e => setEditForm(p => ({ ...p, vaccinationStatus: e.target.value }))}
+                          value={editForm.estimatedTotal !== undefined ? editForm.estimatedTotal : ''}
+                          onChange={e => setEditForm(p => ({ ...p, estimatedTotal: e.target.value === '' ? '' : Number(e.target.value) }))}
+                          placeholder="Auto-calculated from dates"
                         />
                       </div>
                       <div>
-                        <label className="edit-input-label">Vaccine / Medical Notes</label>
+                        <label className="edit-input-label">Advance Paid (₹)</label>
                         <input
+                          type="number"
                           className="input"
-                          value={editForm.vaccinationNotes || ''}
-                          onChange={e => setEditForm(p => ({ ...p, vaccinationNotes: e.target.value }))}
+                          style={{ borderColor: 'rgba(212, 175, 55, 0.5)', fontWeight: 600 }}
+                          value={editForm.advanceAmount !== undefined ? editForm.advanceAmount : (editForm.advancePaid || 0)}
+                          onChange={e => setEditForm(p => ({ ...p, advanceAmount: Number(e.target.value) }))}
+                          placeholder="Advance payment"
                         />
                       </div>
                       <div>
-                        <label className="edit-input-label">Special Requests / Care Notes</label>
-                        <textarea
+                        <label className="edit-input-label">Amount Collected (₹)</label>
+                        <input
+                          type="number"
                           className="input"
-                          rows={2}
-                          value={editForm.additionalInstructions || ''}
-                          onChange={e => setEditForm(p => ({ ...p, additionalInstructions: e.target.value }))}
+                          style={{ borderColor: '#16a34a', fontWeight: 700, color: '#16a34a' }}
+                          value={editForm.amountCollected !== undefined ? editForm.amountCollected : 0}
+                          onChange={e => setEditForm(p => ({ ...p, amountCollected: Number(e.target.value) }))}
+                        />
+                      </div>
+                      <div>
+                        <label className="edit-input-label">Special Food Charge (₹)</label>
+                        <input
+                          type="number"
+                          className="input"
+                          value={editForm.specialFoodCharge !== undefined ? editForm.specialFoodCharge : 0}
+                          onChange={e => setEditForm(p => ({ ...p, specialFoodCharge: Number(e.target.value) }))}
+                        />
+                      </div>
+                      <div>
+                        <label className="edit-input-label">Late Checkout Charge (₹)</label>
+                        <input
+                          type="number"
+                          className="input"
+                          value={editForm.lateCheckOutCharge !== undefined ? editForm.lateCheckOutCharge : 0}
+                          onChange={e => setEditForm(p => ({ ...p, lateCheckOutCharge: Number(e.target.value) }))}
+                        />
+                      </div>
+                      <div style={{ gridColumn: '1 / -1' }}>
+                        <label className="edit-input-label">Total Amount (₹)</label>
+                        <input
+                          type="number"
+                          className="input"
+                          style={{ borderColor: 'var(--accent)', fontWeight: 700 }}
+                          value={editForm.totalAmount !== undefined ? editForm.totalAmount : ''}
+                          onChange={e => setEditForm(p => ({ ...p, totalAmount: e.target.value === '' ? '' : Number(e.target.value) }))}
+                          placeholder="Final total"
                         />
                       </div>
                     </div>
@@ -2401,8 +2865,10 @@ export default function AdminBoarding() {
         const effectiveStayNights = recalculatedStay.nights
         const effectiveBaseTotal = recalculatedStay.baseTotal
         const isStayRecalculated = recalculatedStay.isChanged
+        const discountAmount = Number(checkoutModal.discountAmount || 0)
+        const netBaseTotal = Math.max(0, effectiveBaseTotal - discountAmount)
 
-        const totalStayAmount = effectiveBaseTotal + effectiveFoodCharge + effectiveLateFee
+        const totalStayAmount = netBaseTotal + effectiveFoodCharge + effectiveLateFee
         const previouslyCollected = Number(checkoutModal.amountCollected || 0)
         const additionalAtCheckout = Number(checkoutAmount) || 0
         const totalCollectedAfter = previouslyCollected + additionalAtCheckout
@@ -2464,7 +2930,7 @@ export default function AdminBoarding() {
                       const val = e.target.value
                       setCheckoutFoodChargeInput(val)
                       const extra = Number(val) || 0
-                      const newRem = Math.max(0, (effectiveBaseTotal + extra + effectiveLateFee) - previouslyCollected)
+                      const newRem = Math.max(0, (netBaseTotal + extra + effectiveLateFee) - previouslyCollected)
                       setCheckoutAmount(String(newRem))
                     }}
                     placeholder="Enter special food charge, e.g. 500"
@@ -2593,7 +3059,7 @@ export default function AdminBoarding() {
                           type="button"
                           onClick={() => {
                             setCheckoutLateFeeInput('0')
-                            const newTotal = effectiveBaseTotal + effectiveFoodCharge
+                            const newTotal = netBaseTotal + effectiveFoodCharge
                             setCheckoutAmount(String(Math.max(0, newTotal - previouslyCollected)))
                           }}
                           style={{
@@ -2615,7 +3081,7 @@ export default function AdminBoarding() {
                           onClick={() => {
                             const fee = savedSettings?.lateCheckOutFee ?? 400
                             setCheckoutLateFeeInput(String(fee))
-                            const newTotal = effectiveBaseTotal + effectiveFoodCharge + fee
+                            const newTotal = netBaseTotal + effectiveFoodCharge + fee
                             setCheckoutAmount(String(Math.max(0, newTotal - previouslyCollected)))
                           }}
                           style={{
@@ -2637,7 +3103,7 @@ export default function AdminBoarding() {
                         onClick={() => {
                           setIsLateCheckOutDetected(false)
                           setCheckoutLateFeeInput('0')
-                          const newTotal = effectiveBaseTotal + effectiveFoodCharge
+                          const newTotal = netBaseTotal + effectiveFoodCharge
                           setCheckoutAmount(String(Math.max(0, newTotal - previouslyCollected)))
                         }}
                         style={{
@@ -2666,7 +3132,7 @@ export default function AdminBoarding() {
                       const val = e.target.value
                       setCheckoutLateFeeInput(val)
                       const lateFeeVal = Number(val) || 0
-                      const newTotal = effectiveBaseTotal + effectiveFoodCharge + lateFeeVal
+                      const newTotal = netBaseTotal + effectiveFoodCharge + lateFeeVal
                       setCheckoutAmount(String(Math.max(0, newTotal - previouslyCollected)))
                     }}
                     placeholder="Enter late check-out fee, e.g. 400"
@@ -2694,7 +3160,7 @@ export default function AdminBoarding() {
                       setIsLateCheckOutDetected(true)
                       const fee = savedSettings?.lateCheckOutFee ?? 400
                       setCheckoutLateFeeInput(String(fee))
-                      const newTotal = effectiveBaseTotal + effectiveFoodCharge + fee
+                      const newTotal = netBaseTotal + effectiveFoodCharge + fee
                       setCheckoutAmount(String(Math.max(0, newTotal - previouslyCollected)))
                     }}
                     style={{
@@ -2736,6 +3202,31 @@ export default function AdminBoarding() {
                   <strong style={{ color: 'var(--text)' }}>₹{money(effectiveBaseTotal)}</strong>
                 </div>
 
+                {discountAmount > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#16a34a', fontWeight: 700 }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <Tag size={12} /> Offer Applied ({checkoutModal.couponCode || 'PROMO'}):
+                    </span>
+                    <strong>-₹{money(discountAmount)}</strong>
+                  </div>
+                )}
+
+                {Number(checkoutModal.superCoinsUsed) > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#d97706', fontWeight: 700 }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      🪙 SuperCoins Redeemed ({checkoutModal.superCoinsUsed} coins):
+                    </span>
+                    <strong>-₹{money(checkoutModal.superCoinsDiscount || checkoutModal.superCoinsUsed)}</strong>
+                  </div>
+                )}
+
+                {discountAmount > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text)', fontWeight: 600 }}>
+                    <span>Net Stay (After Discount):</span>
+                    <strong>₹{money(netBaseTotal)}</strong>
+                  </div>
+                )}
+
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: effectiveFoodCharge > 0 ? '#166534' : 'var(--muted)' }}>
                   <span>
                     Special-Food Charge:
@@ -2757,7 +3248,7 @@ export default function AdminBoarding() {
                   </div>
                 )}
 
-                {(effectiveFoodCharge > 0 || effectiveLateFee > 0) && (
+                {(discountAmount > 0 || effectiveFoodCharge > 0 || effectiveLateFee > 0) && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text)', fontWeight: 700, borderTop: '1px dotted var(--border)', paddingTop: '6px' }}>
                     <span>Total Final Stay Amount:</span>
                     <span>₹{money(totalStayAmount)}</span>
@@ -3050,71 +3541,297 @@ export default function AdminBoarding() {
                 </div>
               </div>
 
-              {/* Pet Boarding Homepage Banner Image */}
+              {/* Pet Boarding Hostel Address & Google Maps Location */}
               <div className="boarding-settings-section">
                 <span className="boarding-settings-section-heading">
-                  Homepage Boarding Banner Image
+                  Boarding Hostel Address & Google Maps Location
                 </span>
-                <p style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '12px', lineHeight: 1.5 }}>
-                  Custom photo shown in the Pet Boarding card on the homepage. If left empty, or while your image is downloading on slow networks, the default cozy illustration is automatically displayed.
+                <p style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '14px', lineHeight: 1.5 }}>
+                  Set the hostel drop-off & pick-up location and Google Maps link. Any new boarding booking will automatically use this address and map link, while past bookings retain their original address.
                 </p>
 
-                <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-                  <div style={{ position: 'relative', width: '180px', height: '120px', borderRadius: '12px', overflow: 'hidden', border: '1.5px solid var(--border)', background: '#FAF3E3', flexShrink: 0 }}>
-                    <img
-                      src={settingsDraft.bannerImageUrl || defaultBoardingHeroImg}
-                      alt="Banner Preview"
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      onError={e => {
-                        e.currentTarget.onerror = null;
-                        e.currentTarget.src = defaultBoardingHeroImg;
-                      }}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div className="boarding-settings-field">
+                    <label htmlFor="hostelAddressInput" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <MapPin size={14} color="#C08820" /> Boarding Hostel Address
+                    </label>
+                    <textarea
+                      id="hostelAddressInput"
+                      rows={3}
+                      className="input"
+                      style={{ resize: 'vertical', minHeight: '64px', fontSize: '13px', lineHeight: 1.45 }}
+                      value={settingsDraft.hostelAddress ?? DEFAULT_HOSTEL_ADDRESS}
+                      onChange={e => setSettingsDraft(p => ({ ...p, hostelAddress: e.target.value }))}
+                      placeholder="Laxmi nagar, Abhinav College Rd, behind balaji microcraft works, Narhe, Pune, Maharashtra 411041"
                     />
-                    <div style={{ position: 'absolute', bottom: '6px', left: '6px', right: '6px', background: 'rgba(0,0,0,0.65)', color: '#fff', fontSize: '10px', padding: '2px 6px', borderRadius: '4px', textAlign: 'center', fontWeight: 600 }}>
-                      {settingsDraft.bannerImageUrl ? 'Custom Image Active' : 'Default Illustration'}
-                    </div>
                   </div>
 
-                  <div style={{ flex: 1, minWidth: '220px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <label className="btn btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: uploadingBanner ? 'not-allowed' : 'pointer', width: 'fit-content', fontSize: '12.5px', padding: '8px 14px' }}>
-                      <Upload size={14} />
-                      {uploadingBanner ? (optimizingBanner ? 'Optimizing...' : 'Uploading...') : 'Upload Custom Image'}
-                      <input
-                        type="file"
-                        accept={IMAGE_FILE_ACCEPT}
-                        disabled={uploadingBanner}
-                        style={{ display: 'none' }}
-                        onChange={e => {
-                          if (e.target.files?.[0]) {
-                            handleBannerUpload(e.target.files[0])
-                            e.target.value = ''
-                          }
-                        }}
-                      />
+                  <div className="boarding-settings-field">
+                    <label htmlFor="hostelMapUrlInput" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <ExternalLink size={14} color="#C08820" /> Google Maps Link (URL)
                     </label>
-
-                    {settingsDraft.bannerImageUrl && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost"
-                        style={{ color: '#ef4444', display: 'inline-flex', alignItems: 'center', gap: '6px', width: 'fit-content', fontSize: '12px', padding: '4px 8px' }}
-                        onClick={() => setSettingsDraft(p => ({ ...p, bannerImageUrl: '' }))}
-                      >
-                        <Trash2 size={13} /> Remove Custom Image (Use Default)
-                      </button>
-                    )}
-
-                    <span style={{ fontSize: '11px', color: 'var(--muted)' }}>
-                      Supports JPG, PNG, WebP up to 10MB. Images are automatically compressed before upload.
-                    </span>
-
-                    {bannerUploadError && (
-                      <span style={{ fontSize: '12px', color: '#ef4444', fontWeight: 500 }}>
-                        {bannerUploadError}
-                      </span>
+                    <input
+                      id="hostelMapUrlInput"
+                      type="url"
+                      className="input"
+                      style={{ fontSize: '13px' }}
+                      value={settingsDraft.hostelMapUrl ?? DEFAULT_HOSTEL_MAP_URL}
+                      onChange={e => setSettingsDraft(p => ({ ...p, hostelMapUrl: e.target.value }))}
+                      placeholder="https://maps.app.goo.gl/KpXjqso8nBE5q8Jf8?g_st=iw"
+                    />
+                    {Boolean(settingsDraft.hostelMapUrl) && (
+                      <div style={{ marginTop: '6px' }}>
+                        <a
+                          href={settingsDraft.hostelMapUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            fontSize: '11.5px',
+                            color: '#C08820',
+                            fontWeight: 600,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            textDecoration: 'none',
+                          }}
+                          onMouseEnter={e => e.currentTarget.style.textDecoration = 'underline'}
+                          onMouseLeave={e => e.currentTarget.style.textDecoration = 'none'}
+                        >
+                          <ExternalLink size={12} /> Test Google Maps Link in New Tab
+                        </a>
+                      </div>
                     )}
                   </div>
                 </div>
+              </div>
+
+              {/* Pet Boarding Homepage Banner & Animal Avatars */}
+              <div className="boarding-settings-section">
+                <span className="boarding-settings-section-heading">
+                  Boarding Banner & Animal Avatars
+                </span>
+                <p style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '14px', lineHeight: 1.5 }}>
+                  Customize the suite banner and dog/cat pricing badge avatars shown on the homepage. If left empty, default handcrafted illustrations are used automatically.
+                </p>
+
+                {/* 1. Large Suite Banner */}
+                <div style={{ background: '#FAF6ED', border: '1px solid #EADBBE', borderRadius: '12px', padding: '12px 14px', marginBottom: '12px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text)' }}>
+                      Homepage Boarding Banner (Large Suite)
+                    </span>
+                    <span style={{ fontSize: '10px', fontWeight: 600, padding: '2px 8px', borderRadius: '12px', background: settingsDraft.bannerImageUrl ? '#ECFDF5' : '#F3F4F6', color: settingsDraft.bannerImageUrl ? '#059669' : '#6B7280' }}>
+                      {settingsDraft.bannerImageUrl ? 'Custom Active' : 'Default Active'}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <div style={{ position: 'relative', width: '130px', height: '82px', borderRadius: '10px', overflow: 'hidden', border: '1.5px solid var(--border)', background: '#FAF3E3', flexShrink: 0 }}>
+                      <img
+                        src={settingsDraft.bannerImageUrl || defaultBoardingHeroImg}
+                        alt="Banner Preview"
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        onError={e => {
+                          e.currentTarget.onerror = null
+                          e.currentTarget.src = defaultBoardingHeroImg
+                        }}
+                      />
+                    </div>
+
+                    <div style={{ flex: 1, minWidth: '180px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        <label className="btn btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: uploadingImageField === 'bannerImageUrl' ? 'not-allowed' : 'pointer', fontSize: '11.5px', padding: '6px 10px' }}>
+                          <Upload size={13} />
+                          {uploadingImageField === 'bannerImageUrl' ? (optimizingImageField === 'bannerImageUrl' ? 'Optimizing...' : 'Uploading...') : 'Upload & Crop'}
+                          <input
+                            type="file"
+                            accept={IMAGE_FILE_ACCEPT}
+                            disabled={uploadingImageField !== null}
+                            style={{ display: 'none' }}
+                            onChange={e => {
+                              if (e.target.files?.[0]) {
+                                handleSelectImageForCrop(e.target.files[0], 'bannerImageUrl', 'Boarding Banner', 16 / 10, 'rect')
+                                e.target.value = ''
+                              }
+                            }}
+                          />
+                        </label>
+
+                        {settingsDraft.bannerImageUrl && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', padding: '6px 10px' }}
+                              onClick={() => handleOpenExistingCropper(settingsDraft.bannerImageUrl, 'bannerImageUrl', 'Boarding Banner', 16 / 10, 'rect')}
+                            >
+                              <Crop size={13} /> Re-crop
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost"
+                              style={{ color: '#ef4444', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', padding: '6px 8px' }}
+                              onClick={() => setSettingsDraft(p => ({ ...p, bannerImageUrl: '' }))}
+                            >
+                              <Trash2 size={13} /> Reset
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      <span style={{ fontSize: '10.5px', color: 'var(--muted)' }}>
+                        Recommended wide ratio (~16:10). Shown on homepage and service page.
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. Dog Boarding Avatar */}
+                <div style={{ background: '#FAF6ED', border: '1px solid #EADBBE', borderRadius: '12px', padding: '12px 14px', marginBottom: '12px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: 'var(--text)' }}>
+                      🐶 Dog Boarding Avatar (Price Badge)
+                    </span>
+                    <span style={{ fontSize: '10px', fontWeight: 600, padding: '2px 8px', borderRadius: '12px', background: settingsDraft.dogImageUrl ? '#ECFDF5' : '#F3F4F6', color: settingsDraft.dogImageUrl ? '#059669' : '#6B7280' }}>
+                      {settingsDraft.dogImageUrl ? 'Custom Active' : 'Default Active'}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <div style={{ position: 'relative', width: '64px', height: '64px', borderRadius: '50%', overflow: 'hidden', border: '2px solid var(--accent)', background: '#fff', flexShrink: 0, boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
+                      <img
+                        src={settingsDraft.dogImageUrl || defaultDogAvatar}
+                        alt="Dog Avatar Preview"
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        onError={e => {
+                          e.currentTarget.onerror = null
+                          e.currentTarget.src = defaultDogAvatar
+                        }}
+                      />
+                    </div>
+
+                    <div style={{ flex: 1, minWidth: '180px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        <label className="btn btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: uploadingImageField === 'dogImageUrl' ? 'not-allowed' : 'pointer', fontSize: '11.5px', padding: '6px 10px' }}>
+                          <Upload size={13} />
+                          {uploadingImageField === 'dogImageUrl' ? (optimizingImageField === 'dogImageUrl' ? 'Optimizing...' : 'Uploading...') : 'Upload & Crop'}
+                          <input
+                            type="file"
+                            accept={IMAGE_FILE_ACCEPT}
+                            disabled={uploadingImageField !== null}
+                            style={{ display: 'none' }}
+                            onChange={e => {
+                              if (e.target.files?.[0]) {
+                                handleSelectImageForCrop(e.target.files[0], 'dogImageUrl', 'Dog Boarding Avatar', 1, 'round')
+                                e.target.value = ''
+                              }
+                            }}
+                          />
+                        </label>
+
+                        {settingsDraft.dogImageUrl && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', padding: '6px 10px' }}
+                              onClick={() => handleOpenExistingCropper(settingsDraft.dogImageUrl, 'dogImageUrl', 'Dog Boarding Avatar', 1, 'round')}
+                            >
+                              <Crop size={13} /> Re-crop
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost"
+                              style={{ color: '#ef4444', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', padding: '6px 8px' }}
+                              onClick={() => setSettingsDraft(p => ({ ...p, dogImageUrl: '' }))}
+                            >
+                              <Trash2 size={13} /> Reset
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      <span style={{ fontSize: '10.5px', color: 'var(--muted)' }}>
+                        Square (1:1) avatar. Displayed inside the ₹{settingsDraft.dogDailyRate || 800}/day Dog Boarding pill.
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 3. Cat Boarding Avatar */}
+                <div style={{ background: '#FAF6ED', border: '1px solid #EADBBE', borderRadius: '12px', padding: '12px 14px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: 'var(--text)' }}>
+                      🐱 Cat Boarding Avatar (Price Badge)
+                    </span>
+                    <span style={{ fontSize: '10px', fontWeight: 600, padding: '2px 8px', borderRadius: '12px', background: settingsDraft.catImageUrl ? '#ECFDF5' : '#F3F4F6', color: settingsDraft.catImageUrl ? '#059669' : '#6B7280' }}>
+                      {settingsDraft.catImageUrl ? 'Custom Active' : 'Default Active'}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <div style={{ position: 'relative', width: '64px', height: '64px', borderRadius: '50%', overflow: 'hidden', border: '2px solid var(--accent)', background: '#fff', flexShrink: 0, boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
+                      <img
+                        src={settingsDraft.catImageUrl || defaultCatAvatar}
+                        alt="Cat Avatar Preview"
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        onError={e => {
+                          e.currentTarget.onerror = null
+                          e.currentTarget.src = defaultCatAvatar
+                        }}
+                      />
+                    </div>
+
+                    <div style={{ flex: 1, minWidth: '180px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        <label className="btn btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: uploadingImageField === 'catImageUrl' ? 'not-allowed' : 'pointer', fontSize: '11.5px', padding: '6px 10px' }}>
+                          <Upload size={13} />
+                          {uploadingImageField === 'catImageUrl' ? (optimizingImageField === 'catImageUrl' ? 'Optimizing...' : 'Uploading...') : 'Upload & Crop'}
+                          <input
+                            type="file"
+                            accept={IMAGE_FILE_ACCEPT}
+                            disabled={uploadingImageField !== null}
+                            style={{ display: 'none' }}
+                            onChange={e => {
+                              if (e.target.files?.[0]) {
+                                handleSelectImageForCrop(e.target.files[0], 'catImageUrl', 'Cat Boarding Avatar', 1, 'round')
+                                e.target.value = ''
+                              }
+                            }}
+                          />
+                        </label>
+
+                        {settingsDraft.catImageUrl && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', padding: '6px 10px' }}
+                              onClick={() => handleOpenExistingCropper(settingsDraft.catImageUrl, 'catImageUrl', 'Cat Boarding Avatar', 1, 'round')}
+                            >
+                              <Crop size={13} /> Re-crop
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost"
+                              style={{ color: '#ef4444', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', padding: '6px 8px' }}
+                              onClick={() => setSettingsDraft(p => ({ ...p, catImageUrl: '' }))}
+                            >
+                              <Trash2 size={13} /> Reset
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      <span style={{ fontSize: '10.5px', color: 'var(--muted)' }}>
+                        Square (1:1) avatar. Displayed inside the ₹{settingsDraft.catDailyRate || 600}/day Cat Boarding pill.
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {bannerUploadError && (
+                  <span style={{ fontSize: '12px', color: '#ef4444', fontWeight: 500, display: 'block', marginTop: '8px' }}>
+                    {bannerUploadError}
+                  </span>
+                )}
               </div>
 
               {/* Pet Boarding Terms & Conditions */}
@@ -3306,6 +4023,212 @@ export default function AdminBoarding() {
               >
                 {savingSettings ? 'Saving...' : 'Save Settings'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Interactive Crop Modal for Pet Boarding Visuals */}
+      {cropData && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.8)',
+            backdropFilter: 'blur(4px)',
+            zIndex: 10005,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+          onClick={() => !uploadingImageField && setCropData(null)}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '600px',
+              background: '#FCFAF6',
+              borderRadius: '16px',
+              border: '1.5px solid #EADBBE',
+              boxShadow: '0 24px 48px rgba(0,0,0,0.35)',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+              maxHeight: '92vh',
+            }}
+            onClick={e => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div
+              style={{
+                padding: '16px 20px',
+                borderBottom: '1px solid #EADBBE',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                background: '#FAF5EC',
+              }}
+            >
+              <div>
+                <h3 style={{ margin: 0, fontFamily: '"Playfair Display",serif', fontSize: '18px', fontWeight: 800, color: 'var(--text)' }}>
+                  {cropData.label}
+                </h3>
+                <p style={{ margin: '3px 0 0', fontSize: '12px', color: 'var(--muted)' }}>
+                  Drag to frame, pinch or use slider to zoom.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCropData(null)}
+                disabled={uploadingImageField !== null}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: 'var(--muted)',
+                  cursor: 'pointer',
+                  padding: '4px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  borderRadius: '50%',
+                }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Aspect Ratio Buttons (for Banner only, avatar is 1:1) */}
+            {cropData.field === 'bannerImageUrl' && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '10px 20px',
+                  background: '#fff',
+                  borderBottom: '1px solid #F0E6D2',
+                  overflowX: 'auto',
+                }}
+              >
+                <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--muted)' }}>
+                  Aspect:
+                </span>
+                {[
+                  { label: '16:10 (Default)', val: 16 / 10 },
+                  { label: '16:9 (Wide)', val: 16 / 9 },
+                  { label: '4:3', val: 4 / 3 },
+                  { label: 'Free', val: undefined },
+                ].map(opt => {
+                  const active = cropperAspect === opt.val || (cropperAspect === undefined && opt.val === undefined)
+                  return (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() => setCropperAspect(opt.val)}
+                      style={{
+                        border: active ? '1.5px solid var(--accent)' : '1px solid var(--border)',
+                        background: active ? 'var(--accent)' : 'var(--surface)',
+                        color: active ? '#fff' : 'var(--text)',
+                        borderRadius: '20px',
+                        padding: '4px 12px',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
+            {/* Cropper Canvas */}
+            <div
+              style={{
+                position: 'relative',
+                width: '100%',
+                height: '360px',
+                background: '#1A1412',
+              }}
+            >
+              <Cropper
+                image={cropData.src}
+                crop={crop}
+                zoom={zoom}
+                aspect={cropperAspect}
+                cropShape={cropData.shape === 'round' ? 'round' : 'rect'}
+                showGrid={cropData.shape !== 'round'}
+                onCropChange={setCrop}
+                onCropComplete={onCropComplete}
+                onZoomChange={setZoom}
+              />
+            </div>
+
+            {/* Zoom Slider */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                padding: '12px 20px',
+                background: '#fff',
+                borderTop: '1px solid #F0E6D2',
+              }}
+            >
+              <ZoomIn size={16} style={{ color: 'var(--muted)' }} />
+              <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--muted)', minWidth: '40px' }}>Zoom</span>
+              <input
+                type="range"
+                min="1"
+                max="3"
+                step="0.01"
+                value={zoom}
+                onChange={e => setZoom(Number(e.target.value))}
+                style={{ flex: 1, accentColor: 'var(--accent)', cursor: 'pointer' }}
+              />
+              <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--muted)', minWidth: '34px', textAlign: 'right' }}>
+                {zoom.toFixed(1)}x
+              </span>
+            </div>
+
+            {/* Footer */}
+            <div
+              style={{
+                padding: '14px 20px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                background: '#FAF5EC',
+                borderTop: '1px solid #EADBBE',
+              }}
+            >
+              <p style={{ margin: 0, fontSize: '11px', color: 'var(--muted)' }}>
+                {cropData.shape === 'round' ? 'Circular preview matches the price badge.' : 'Drag to adjust framing.'}
+              </p>
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setCropData(null)}
+                  disabled={uploadingImageField !== null}
+                  style={{ fontSize: '13px', padding: '8px 16px' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleCropConfirm}
+                  disabled={uploadingImageField !== null}
+                  style={{ fontSize: '13px', padding: '8px 18px', display: 'flex', alignItems: 'center', gap: '6px' }}
+                >
+                  <Crop size={15} />
+                  {uploadingImageField ? (optimizingImageField ? 'Optimizing...' : 'Uploading...') : 'Confirm & Upload'}
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -4288,7 +5211,7 @@ export default function AdminBoarding() {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 10px;
+          gap: 12px;
           width: 100%;
         }
 
@@ -4299,21 +5222,29 @@ export default function AdminBoarding() {
           margin: 0;
           line-height: 1.25;
           min-width: 0;
-          word-break: break-word;
           flex: 1;
+        }
+
+        .details-header-sub-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          flex-wrap: wrap;
+          width: 100%;
+        }
+
+        .details-header-badges {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
         }
 
         .header-actions-row {
           display: flex;
           align-items: center;
           gap: 6px;
-          flex-shrink: 0;
-        }
-
-        .details-header-sub-row {
-          display: flex;
-          align-items: center;
-          gap: 8px;
           flex-wrap: wrap;
         }
 
@@ -4671,7 +5602,34 @@ export default function AdminBoarding() {
           box-sizing: border-box;
         }
 
-        .boarding-edit-form .filter-two-col > div {
+        .boarding-edit-form {
+          width: 100%;
+          min-width: 0;
+          box-sizing: border-box;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+
+        .boarding-edit-form .boarding-section-card {
+          padding: 14px 16px;
+          margin-bottom: 0;
+        }
+
+        .boarding-edit-form .section-card-header {
+          margin-bottom: 10px;
+          padding-bottom: 6px;
+        }
+
+        .edit-form-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px 12px;
+          width: 100%;
+          box-sizing: border-box;
+        }
+
+        .edit-form-grid > div {
           min-width: 0;
           box-sizing: border-box;
         }
@@ -4683,6 +5641,9 @@ export default function AdminBoarding() {
           width: 100%;
           max-width: 100%;
           min-width: 0;
+          padding: 7px 11px;
+          font-size: 13px;
+          border-radius: 9px;
           box-sizing: border-box;
         }
 
@@ -4982,21 +5943,34 @@ export default function AdminBoarding() {
           }
 
           .details-header-top-row {
-            gap: 8px;
+            gap: 10px;
             width: 100%;
             box-sizing: border-box;
           }
 
           .details-title {
-            font-size: 15px;
+            font-size: 16px;
+            font-weight: 800;
             line-height: 1.25;
             min-width: 0;
-            word-break: break-word;
+            word-break: normal;
+          }
+
+          .details-header-sub-row {
+            gap: 8px;
+            justify-content: space-between;
+            width: 100%;
+          }
+
+          .details-header-badges {
+            display: flex;
+            align-items: center;
+            gap: 8px;
           }
 
           .header-actions-row {
-            gap: 5px;
-            flex-shrink: 0;
+            gap: 6px;
+            flex-wrap: wrap;
           }
 
           .details-header-btn {
@@ -5030,6 +6004,20 @@ export default function AdminBoarding() {
           .boarding-edit-form .boarding-section-card {
             padding: 12px 12px;
             border-radius: 14px;
+            width: 100%;
+            min-width: 0;
+            box-sizing: border-box;
+          }
+
+          .boarding-edit-form .edit-form-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px 10px;
+            width: 100%;
+            min-width: 0;
+            box-sizing: border-box;
+          }
+
+          .boarding-edit-form .edit-form-grid > div {
             width: 100%;
             min-width: 0;
             box-sizing: border-box;
