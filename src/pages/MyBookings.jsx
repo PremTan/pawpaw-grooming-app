@@ -60,7 +60,7 @@ import { fetchBookingSettings, getAvailabilityForDate, getBookingTypeLabel, getP
 import { SERVICES, buildWhatsAppMessage } from '../utils/services'
 import { buildServiceCatalog } from '../utils/serviceCatalog'
 import { fetchBusinessInfo } from '../utils/businessInfo'
-import { buildBoardingWhatsAppMessage } from '../utils/boardingSettings'
+import { buildBoardingWhatsAppMessage, DEFAULT_HOSTEL_ADDRESS, DEFAULT_HOSTEL_MAP_URL } from '../utils/boardingSettings'
 import {
   buildWalkingWhatsAppMessage,
   fetchWalkingSettings,
@@ -3222,10 +3222,10 @@ export default function MyBookings() {
                       Hostel Drop-off & Pick-up Location
                     </div>
                     <div style={{ fontSize: '11.5px', color: 'var(--muted, #4B5563)', lineHeight: 1.45, marginBottom: '6px' }}>
-                      {selectedBoarding.hostelAddress || shopAddress || 'Paw Paw Pet Boarding Facility, Pune'}
+                      {selectedBoarding.hostelAddress || DEFAULT_HOSTEL_ADDRESS}
                     </div>
                     <a
-                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedBoarding.hostelAddress || shopAddress || 'Paw Paw Pet Boarding Facility, Pune')}`}
+                      href={selectedBoarding.hostelMapUrl || (selectedBoarding.hostelAddress ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedBoarding.hostelAddress)}` : DEFAULT_HOSTEL_MAP_URL)}
                       target="_blank"
                       rel="noopener noreferrer"
                       style={{

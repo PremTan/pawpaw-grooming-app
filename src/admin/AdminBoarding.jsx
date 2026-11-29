@@ -28,6 +28,7 @@ import {
   Crop,
   Droplets,
   Edit3,
+  ExternalLink,
   Eye,
   FileText,
   Footprints,
@@ -83,6 +84,8 @@ import {
   DEFAULT_BOARDING_TERMS,
   DEFAULT_BOARDING_TERMS_CLOSING,
   DEFAULT_BOARDING_SETTINGS,
+  DEFAULT_HOSTEL_ADDRESS,
+  DEFAULT_HOSTEL_MAP_URL,
   TIME_SLOT_OPTIONS,
   parseTimeStrToMinutes,
   isPastStandardCheckOut,
@@ -1202,6 +1205,8 @@ export default function AdminBoarding() {
         bannerImageUrl: String(settingsDraft.bannerImageUrl || '').trim(),
         dogImageUrl: String(settingsDraft.dogImageUrl || '').trim(),
         catImageUrl: String(settingsDraft.catImageUrl || '').trim(),
+        hostelAddress: String(settingsDraft.hostelAddress !== undefined && settingsDraft.hostelAddress !== null ? settingsDraft.hostelAddress : DEFAULT_HOSTEL_ADDRESS).trim(),
+        hostelMapUrl: String(settingsDraft.hostelMapUrl !== undefined && settingsDraft.hostelMapUrl !== null ? settingsDraft.hostelMapUrl : DEFAULT_HOSTEL_MAP_URL).trim(),
         acceptBookings: settingsDraft.acceptBookings !== false,
         showNewBadge: settingsDraft.showNewBadge !== false,
         terms: cleanedTerms,
@@ -2131,10 +2136,10 @@ export default function AdminBoarding() {
                           Hostel Drop-off & Pick-up Location
                         </div>
                         <div style={{ fontSize: '11.5px', color: 'var(--muted, #4B5563)', lineHeight: 1.45, marginBottom: '6px' }}>
-                          {selectedBooking.hostelAddress || shopAddress || 'Paw Paw Pet Boarding Facility, Pune'}
+                          {selectedBooking.hostelAddress || savedSettings?.hostelAddress || DEFAULT_HOSTEL_ADDRESS}
                         </div>
                         <a
-                          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedBooking.hostelAddress || shopAddress || 'Paw Paw Pet Boarding Facility, Pune')}`}
+                          href={selectedBooking.hostelMapUrl || (selectedBooking.hostelAddress ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedBooking.hostelAddress)}` : (savedSettings?.hostelMapUrl || DEFAULT_HOSTEL_MAP_URL))}
                           target="_blank"
                           rel="noopener noreferrer"
                           style={{
@@ -3532,6 +3537,70 @@ export default function AdminBoarding() {
                     <span style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '4px', display: 'block' }}>
                       Charged once per booking when pet is picked up after standard check-out time ({settingsDraft.checkOutTimeDefault || '11:00 PM'}).
                     </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Pet Boarding Hostel Address & Google Maps Location */}
+              <div className="boarding-settings-section">
+                <span className="boarding-settings-section-heading">
+                  Boarding Hostel Address & Google Maps Location
+                </span>
+                <p style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '14px', lineHeight: 1.5 }}>
+                  Set the hostel drop-off & pick-up location and Google Maps link. Any new boarding booking will automatically use this address and map link, while past bookings retain their original address.
+                </p>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div className="boarding-settings-field">
+                    <label htmlFor="hostelAddressInput" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <MapPin size={14} color="#C08820" /> Boarding Hostel Address
+                    </label>
+                    <textarea
+                      id="hostelAddressInput"
+                      rows={3}
+                      className="input"
+                      style={{ resize: 'vertical', minHeight: '64px', fontSize: '13px', lineHeight: 1.45 }}
+                      value={settingsDraft.hostelAddress ?? DEFAULT_HOSTEL_ADDRESS}
+                      onChange={e => setSettingsDraft(p => ({ ...p, hostelAddress: e.target.value }))}
+                      placeholder="Laxmi nagar, Abhinav College Rd, behind balaji microcraft works, Narhe, Pune, Maharashtra 411041"
+                    />
+                  </div>
+
+                  <div className="boarding-settings-field">
+                    <label htmlFor="hostelMapUrlInput" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <ExternalLink size={14} color="#C08820" /> Google Maps Link (URL)
+                    </label>
+                    <input
+                      id="hostelMapUrlInput"
+                      type="url"
+                      className="input"
+                      style={{ fontSize: '13px' }}
+                      value={settingsDraft.hostelMapUrl ?? DEFAULT_HOSTEL_MAP_URL}
+                      onChange={e => setSettingsDraft(p => ({ ...p, hostelMapUrl: e.target.value }))}
+                      placeholder="https://maps.app.goo.gl/KpXjqso8nBE5q8Jf8?g_st=iw"
+                    />
+                    {Boolean(settingsDraft.hostelMapUrl) && (
+                      <div style={{ marginTop: '6px' }}>
+                        <a
+                          href={settingsDraft.hostelMapUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            fontSize: '11.5px',
+                            color: '#C08820',
+                            fontWeight: 600,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            textDecoration: 'none',
+                          }}
+                          onMouseEnter={e => e.currentTarget.style.textDecoration = 'underline'}
+                          onMouseLeave={e => e.currentTarget.style.textDecoration = 'none'}
+                        >
+                          <ExternalLink size={12} /> Test Google Maps Link in New Tab
+                        </a>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

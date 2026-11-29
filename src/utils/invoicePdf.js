@@ -461,7 +461,7 @@ async function buildInvoicePdf(booking, businessInfo, includeLogo) {
   const isWalking = !!(booking?.isWalking || booking?.serviceType === 'walking')
   const serviceTitle = booking?.isBoarding ? 'Boarding Facility' : isWalking ? 'Pickup Location' : 'Service Address'
   const serviceValue = booking?.isBoarding
-    ? (contact.address || 'Paw Paw Pet Boarding Facility')
+    ? (booking?.hostelAddress || contact.address || 'Paw Paw Pet Boarding Facility')
     : isWalking
     ? (booking?.pickupAddress || booking?.address || (booking?.area ? `${booking.area}, Pune` : contact.address || 'Pickup at doorstep'))
     : (booking?.bookingType === 'home' ? address : (contact.address || 'In-store visit'))

@@ -60,6 +60,8 @@ import {
   fetchBoardingSettings,
   DEFAULT_BOARDING_TERMS,
   DEFAULT_BOARDING_TERMS_CLOSING,
+  DEFAULT_HOSTEL_ADDRESS,
+  DEFAULT_HOSTEL_MAP_URL,
 } from '../utils/boardingSettings'
 import { fetchBusinessInfo } from '../utils/businessInfo'
 import Toast from '../components/Toast'
@@ -109,7 +111,8 @@ export default function BookBoarding() {
   const [boardingSettings, setBoardingSettings] = useState(null)
   const [adminWhatsappNumber, setAdminWhatsappNumber] = useState('')
   const [shopName, setShopName] = useState('Paw Paw Pet Grooming')
-  const [hostelAddress, setHostelAddress] = useState('')
+  const [hostelAddress, setHostelAddress] = useState(DEFAULT_HOSTEL_ADDRESS)
+  const [hostelMapUrl, setHostelMapUrl] = useState(DEFAULT_HOSTEL_MAP_URL)
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
   const [bookingRef, setBookingRef] = useState(null)
@@ -191,7 +194,10 @@ export default function BookBoarding() {
       }
       setAdminWhatsappNumber(biz.whatsappNumber || '')
       setShopName(biz.contact.shopName || 'Paw Paw Pet Grooming')
-      setHostelAddress(biz.contact.address || 'Paw Paw Pet Boarding Facility, Pune')
+      const activeHostelAddress = (settings?.hostelAddress || DEFAULT_HOSTEL_ADDRESS).trim()
+      const activeHostelMapUrl = (settings?.hostelMapUrl || DEFAULT_HOSTEL_MAP_URL).trim()
+      setHostelAddress(activeHostelAddress)
+      setHostelMapUrl(activeHostelMapUrl)
     }
     init()
   }, [])
@@ -536,7 +542,8 @@ export default function BookBoarding() {
         superCoinsUsed: coinsToApply,
         superCoinsDiscount: coinDiscount,
         estimatedTotal: finalBoardingTotal,
-        hostelAddress: (hostelAddress || '').trim() || 'Paw Paw Pet Boarding Facility, Pune',
+        hostelAddress: (hostelAddress || boardingSettings?.hostelAddress || DEFAULT_HOSTEL_ADDRESS).trim(),
+        hostelMapUrl: (hostelMapUrl || boardingSettings?.hostelMapUrl || DEFAULT_HOSTEL_MAP_URL).trim(),
 
         // Food & Diet
         regularFoodIncluded: true,
@@ -1435,10 +1442,10 @@ export default function BookBoarding() {
                         Hostel Drop-off & Pick-up Location
                       </div>
                       <div style={{ fontSize: '11.5px', color: '#4B5563', lineHeight: 1.45, marginBottom: '6px' }}>
-                        {hostelAddress || 'Paw Paw Pet Boarding Facility, Pune'}
+                        {hostelAddress || DEFAULT_HOSTEL_ADDRESS}
                       </div>
                       <a
-                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(hostelAddress || 'Paw Paw Pet Boarding Facility, Pune')}`}
+                        href={hostelMapUrl || (hostelAddress ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(hostelAddress)}` : DEFAULT_HOSTEL_MAP_URL)}
                         target="_blank"
                         rel="noopener noreferrer"
                         style={{

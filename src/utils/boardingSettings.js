@@ -25,6 +25,9 @@ export const DEFAULT_BOARDING_TERMS = [
 
 export const DEFAULT_BOARDING_TERMS_CLOSING = "Your pet's safety, comfort, and happiness are our priority! ❤️🐶🐱"
 
+export const DEFAULT_HOSTEL_ADDRESS = 'Laxmi nagar, Abhinav College Rd, behind balaji microcraft works, Narhe, Pune, Maharashtra 411041'
+export const DEFAULT_HOSTEL_MAP_URL = 'https://maps.app.goo.gl/KpXjqso8nBE5q8Jf8?g_st=iw'
+
 export const DEFAULT_BOARDING_SETTINGS = {
   dogDailyRate: 800,
   catDailyRate: 600,
@@ -35,6 +38,8 @@ export const DEFAULT_BOARDING_SETTINGS = {
   bannerImageUrl: '',
   dogImageUrl: '',
   catImageUrl: '',
+  hostelAddress: DEFAULT_HOSTEL_ADDRESS,
+  hostelMapUrl: DEFAULT_HOSTEL_MAP_URL,
   maxDogCapacity: 10,
   maxCatCapacity: 6,
   emergencyContactRequired: true,
@@ -108,6 +113,8 @@ export function normalizeBoardingSettings(data = {}) {
     bannerImageUrl: String(data.bannerImageUrl || '').trim(),
     dogImageUrl: String(data.dogImageUrl || data.dogAvatarUrl || '').trim(),
     catImageUrl: String(data.catImageUrl || data.catAvatarUrl || '').trim(),
+    hostelAddress: String(data.hostelAddress !== undefined && data.hostelAddress !== null && data.hostelAddress !== '' ? data.hostelAddress : DEFAULT_HOSTEL_ADDRESS).trim(),
+    hostelMapUrl: String(data.hostelMapUrl !== undefined && data.hostelMapUrl !== null && data.hostelMapUrl !== '' ? data.hostelMapUrl : DEFAULT_HOSTEL_MAP_URL).trim(),
     maxDogCapacity: Math.max(1, Number(data.maxDogCapacity || DEFAULT_BOARDING_SETTINGS.maxDogCapacity)),
     maxCatCapacity: Math.max(1, Number(data.maxCatCapacity || DEFAULT_BOARDING_SETTINGS.maxCatCapacity)),
     emergencyContactRequired: data.emergencyContactRequired !== false,
@@ -394,6 +401,8 @@ export function buildBoardingWhatsAppMessage(booking, shopName = 'Paw Paw Pet Gr
     (booking.emergencyContactPhone ? `*Emergency Contact:* ${booking.emergencyContactName || ''} - ${booking.emergencyContactPhone}\n` : '') +
     (booking.specialDietInstructions ? `*Diet Notes:* ${booking.specialDietInstructions}\n` : '') +
     (booking.additionalInstructions ? `*Instructions:* ${booking.additionalInstructions}\n` : '') +
+    (booking.hostelAddress ? `*Hostel Location:* ${booking.hostelAddress}\n` : '') +
+    (booking.hostelMapUrl ? `*Map Link:* ${booking.hostelMapUrl}\n` : '') +
     `\n_Boarding Request ID: #${idShort}_`
   )
 }
