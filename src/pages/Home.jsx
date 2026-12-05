@@ -78,6 +78,55 @@ const HERO_COPY = [
   },
 ]
 
+function AnimatedHomeStatValue({ rawValue, trigger }) {
+  const [display, setDisplay] = useState(rawValue)
+
+  useEffect(() => {
+    if (!trigger) {
+      setDisplay(rawValue)
+      return
+    }
+    const str = String(rawValue || '')
+    const useCommas = str.includes(',')
+    const match = str.replace(/,/g, '').match(/^(\d+(?:\.\d+)?)(.*)$/)
+    if (!match) {
+      setDisplay(rawValue)
+      return
+    }
+    const target = parseFloat(match[1])
+    const suffix = match[2] || ''
+    const hasDecimal = match[1].includes('.')
+    const duration = 1100
+    let start = null
+    let rafId = null
+
+    const step = (ts) => {
+      if (!start) start = ts
+      const progress = Math.min(1, (ts - start) / duration)
+      const eased = 1 - Math.pow(1 - progress, 3)
+      const current = target * eased
+      const formatted = hasDecimal
+        ? current.toFixed(1)
+        : useCommas
+          ? Math.round(current).toLocaleString('en-IN')
+          : String(Math.round(current))
+      setDisplay(`${formatted}${suffix}`)
+      if (progress < 1) {
+        rafId = requestAnimationFrame(step)
+      } else {
+        setDisplay(rawValue)
+      }
+    }
+
+    rafId = requestAnimationFrame(step)
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId)
+    }
+  }, [rawValue, trigger])
+
+  return <>{display}</>
+}
+
 function cleanReviewText(value) {
   return String(value || '')
     .replace(/\uFFFD/g, '')
@@ -1862,7 +1911,75 @@ export default function Home() {
   const [bookingSettings, setBookingSettings] = useState(() => cachedBookingSettings)
   const homeContainerRef = useRef(null)
   const teamSliderRef = useRef(null)
+  const scrollBarRef = useRef(null)
+  const proofRef = useRef(null)
   const [activeTeamIndex, setActiveTeamIndex] = useState(0)
+  const [proofTriggered, setProofTriggered] = useState(false)
+
+  useEffect(() => {
+    const el = proofRef.current
+    if (!el) return
+    if (typeof IntersectionObserver === 'undefined') {
+      setProofTriggered(true)
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setProofTriggered(true)
+          observer.disconnect()
+        }
+      },
+      { threshold: 0.12 }
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    let rafId = 0
+
+    const applyProgress = () => {
+      rafId = 0
+      const bar = scrollBarRef.current
+      if (!bar) return
+      const doc = document.documentElement
+      const max = doc.scrollHeight - window.innerHeight
+      const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0
+      bar.style.transform = `scaleX(${ratio})`
+    }
+
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(applyProgress)
+      }
+    }
+
+    const navEl = document.querySelector('nav.navbar')
+    const updateNavBottom = () => {
+      const bar = scrollBarRef.current
+      if (!bar || !navEl) return
+      const bottom = Math.round(navEl.getBoundingClientRect().height)
+      if (bottom > 0) bar.style.top = `${bottom}px`
+    }
+
+    applyProgress()
+    updateNavBottom()
+
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', updateNavBottom)
+    window.addEventListener('resize', onScroll, { passive: true })
+    const ro = navEl && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateNavBottom) : null
+    if (ro && navEl) ro.observe(navEl)
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', updateNavBottom)
+      window.removeEventListener('resize', onScroll)
+      if (ro) ro.disconnect()
+    }
+  }, [])
 
   const handleTeamSlide = (direction) => {
     const list = teamMembers.slice(0, 8)
@@ -2479,6 +2596,24 @@ export default function Home() {
   }
   return (
     <div ref={homeContainerRef} style={{ background: 'var(--bg)' }}>
+      <div
+        ref={scrollBarRef}
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          top: '64px',
+          left: 0,
+          width: '100%',
+          height: '3px',
+          background: 'var(--gradient)',
+          zIndex: 95,
+          pointerEvents: 'none',
+          boxShadow: '0 0 10px rgba(212, 175, 55, 0.45)',
+          transformOrigin: 'left center',
+          transform: 'scaleX(0)',
+          willChange: 'transform',
+        }}
+      />
       {/* Hero slider */}
       <HeroSlider />
 
@@ -2764,12 +2899,14 @@ export default function Home() {
           <h2>Trusted by Pet Parents</h2>
           <p className="home-why-sub">Real care, real results, and hundreds of happy wagging tails every month.</p>
         </div>
-        <div className="home-proof-grid">
+        <div ref={proofRef} className="home-proof-grid">
           {proofStats.map((item, idx) => (
             <div key={idx} className={`home-proof-card proof-${item.colorTheme} home-fade-up`} style={{ '--fade-delay': `${idx * 80}ms` }}>
               <div className="home-proof-card-top">
                 <span className={`home-proof-icon icon-${item.colorTheme}`} aria-hidden="true">{item.icon}</span>
-                <span className="home-proof-stat">{item.stat}</span>
+                <span className="home-proof-stat" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                  <AnimatedHomeStatValue rawValue={item.stat} trigger={proofTriggered} />
+                </span>
               </div>
               <h3 className="home-proof-title">{item.title}</h3>
               <p className="home-proof-desc">{item.desc}</p>
