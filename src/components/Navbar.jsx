@@ -546,181 +546,206 @@ export default function Navbar() {
             </>
           )}
         </div>
+      </nav>
 
-        {menuOpen && (
-          <div style={{ background: 'var(--surface)', borderTop: '1px solid var(--border)', padding: '12px 16px 28px', maxHeight: 'calc(100dvh - var(--navbar-height, 98px) - 64px)', overflowY: 'auto' }}>
-            {/* 1. Home */}
-            <Link to="/" onClick={() => setMenuOpen(false)} style={mobileLinkStyle(isActive('/'))}>
-              <Home size={15} /> Home
+      {/* Mobile Sidebar Backdrop + Slide-over Drawer (kept outside <nav> so backdrop-filter does not trap position:fixed) */}
+      <div
+        className={`mobile-drawer-backdrop ${menuOpen ? 'open' : ''}`}
+        onClick={() => setMenuOpen(false)}
+        aria-hidden={!menuOpen}
+      />
+
+      <aside
+        className={`mobile-drawer-panel ${menuOpen ? 'open' : ''}`}
+        aria-hidden={!menuOpen}
+        aria-label="Mobile Navigation"
+      >
+        <div className="mobile-drawer-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+            <span className="mobile-drawer-title">Menu</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMenuOpen(false)}
+            className="mobile-drawer-close-btn"
+            aria-label="Close menu"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="mobile-drawer-body">
+          {/* 1. Home */}
+          <Link to="/" onClick={() => setMenuOpen(false)} className="mobile-drawer-link" style={mobileLinkStyle(isActive('/'))}>
+            <Home size={15} /> <span>Home</span>
+          </Link>
+
+          {/* 2. Services */}
+          <Link to="/services" onClick={() => setMenuOpen(false)} className="mobile-drawer-link" style={mobileLinkStyle(isActive('/services'))}>
+            <Scissors size={15} /> <span>Services</span>
+          </Link>
+
+          {/* 3. Pet Boarding */}
+          <Link to="/pet-boarding" onClick={() => setMenuOpen(false)} className="mobile-drawer-link" style={mobileLinkStyle(isActive('/pet-boarding'))}>
+            <Building2 size={15} /> <span>Pet Boarding</span>
+          </Link>
+
+          {/* 4. Pet Walking */}
+          <Link to="/pet-walking" onClick={() => setMenuOpen(false)} className="mobile-drawer-link" style={mobileLinkStyle(isActive('/pet-walking'))}>
+            <Footprints size={15} /> <span>Pet Walking</span>
+          </Link>
+
+          {/* 4. Book Grooming */}
+          {user && (
+            <Link to="/book" onClick={() => setMenuOpen(false)} className="mobile-drawer-link" style={mobileLinkStyle(isActive('/book'))}>
+              <Calendar size={15} /> <span>Book Grooming</span>
             </Link>
+          )}
 
-            {/* 2. Services */}
-            <Link to="/services" onClick={() => setMenuOpen(false)} style={mobileLinkStyle(isActive('/services'))}>
-              <Scissors size={15} /> Services
+          {/* 5. My Bookings */}
+          {user && (
+            <Link to="/my-bookings" onClick={() => setMenuOpen(false)} className="mobile-drawer-link" style={mobileLinkStyle(isActive('/my-bookings'))}>
+              <Calendar size={15} /> <span>My Bookings</span>
             </Link>
+          )}
 
-            {/* 3. Pet Boarding */}
-            <Link to="/pet-boarding" onClick={() => setMenuOpen(false)} style={mobileLinkStyle(isActive('/pet-boarding'))}>
-              <Building2 size={15} /> Pet Boarding
+          {/* 6. My Pets */}
+          {user && (
+            <Link to="/my-pets" onClick={() => setMenuOpen(false)} className="mobile-drawer-link" style={mobileLinkStyle(isActive('/my-pets'))}>
+              <PawPrint size={15} /> <span>My Pets</span>
             </Link>
+          )}
 
-            {/* 4. Pet Walking */}
-            <Link to="/pet-walking" onClick={() => setMenuOpen(false)} style={mobileLinkStyle(isActive('/pet-walking'))}>
-              <Footprints size={15} /> Pet Walking
+          {/* 7. Gallery */}
+          <Link to="/gallery" onClick={() => setMenuOpen(false)} className="mobile-drawer-link" style={mobileLinkStyle(isActive('/gallery'))}>
+            <Image size={15} /> <span>Gallery</span>
+          </Link>
+
+          {/* 8. Reviews */}
+          <Link to="/reviews" onClick={() => setMenuOpen(false)} className="mobile-drawer-link" style={mobileLinkStyle(isActive('/reviews'))}>
+            <MessageSquare size={15} /> <span>Reviews</span>
+          </Link>
+
+          {/* 9. Our Team */}
+          <Link to="/team" onClick={() => setMenuOpen(false)} className="mobile-drawer-link" style={mobileLinkStyle(isActive('/team'))}>
+            <Users size={15} /> <span>Our Team</span>
+          </Link>
+
+          {/* 10. Contact Us */}
+          <Link to="/#contact" onClick={() => setMenuOpen(false)} className="mobile-drawer-link" style={mobileLinkStyle(isActive('/#contact'))}>
+            <Phone size={15} /> <span>Contact Us</span>
+          </Link>
+
+          {/* 10. Profile */}
+          {user && (
+            <Link to="/profile" onClick={() => setMenuOpen(false)} className="mobile-drawer-link" style={mobileLinkStyle(isActive('/profile'))}>
+              <User size={15} /> <span>Profile</span>
             </Link>
+          )}
 
-            {/* 4. Book Grooming */}
-            {user && (
-              <Link to="/book" onClick={() => setMenuOpen(false)} style={mobileLinkStyle(isActive('/book'))}>
-                <Calendar size={15} /> Book Grooming
-              </Link>
-            )}
-
-            {/* 5. My Bookings */}
-            {user && (
-              <Link to="/my-bookings" onClick={() => setMenuOpen(false)} style={mobileLinkStyle(isActive('/my-bookings'))}>
-                <Calendar size={15} /> My Bookings
-              </Link>
-            )}
-
-            {/* 6. My Pets */}
-            {user && (
-              <Link to="/my-pets" onClick={() => setMenuOpen(false)} style={mobileLinkStyle(isActive('/my-pets'))}>
-                <PawPrint size={15} /> My Pets
-              </Link>
-            )}
-
-            {/* 7. Gallery */}
-            <Link to="/gallery" onClick={() => setMenuOpen(false)} style={mobileLinkStyle(isActive('/gallery'))}>
-              <Image size={15} /> Gallery
+          {/* 11. Dashboard (if admin, below Profile) */}
+          {isAdmin && (
+            <Link to="/admin" onClick={() => setMenuOpen(false)} className="mobile-drawer-link" style={mobileLinkStyle(location.pathname.startsWith('/admin'))}>
+              <LayoutDashboard size={15} /> <span>Dashboard</span>
             </Link>
+          )}
 
-            {/* 8. Reviews */}
-            <Link to="/reviews" onClick={() => setMenuOpen(false)} style={mobileLinkStyle(isActive('/reviews'))}>
-              <MessageSquare size={15} /> Reviews
-            </Link>
+          <div style={{ height: '1px', background: 'var(--border)', margin: '12px 0 10px' }} />
 
-            {/* 9. Our Team */}
-            <Link to="/team" onClick={() => setMenuOpen(false)} style={mobileLinkStyle(isActive('/team'))}>
-              <Users size={15} /> Our Team
-            </Link>
-
-            {/* 10. Contact Us */}
-            <Link to="/#contact" onClick={() => setMenuOpen(false)} style={mobileLinkStyle(isActive('/#contact'))}>
-              <Phone size={15} /> Contact Us
-            </Link>
-
-            {/* 10. Profile */}
-            {user && (
-              <Link to="/profile" onClick={() => setMenuOpen(false)} style={mobileLinkStyle(isActive('/profile'))}>
-                <User size={15} /> Profile
-              </Link>
-            )}
-
-            {/* 11. Dashboard (if admin, below Profile) */}
-            {isAdmin && (
-              <Link to="/admin" onClick={() => setMenuOpen(false)} style={mobileLinkStyle(location.pathname.startsWith('/admin'))}>
-                <LayoutDashboard size={15} /> Dashboard
-              </Link>
-            )}
-
-            <div style={{ height: '1px', background: 'var(--border)', margin: '12px 0 10px' }} />
-
-            {/* Install Paw Paw App Card */}
-            {canShowInstall && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false)
-                  promptInstall()
-                }}
-                className="mobile-drawer-install-card"
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <div className="mobile-drawer-install-icon">
-                    <Download size={16} />
-                  </div>
-                  <div style={{ textAlign: 'left' }}>
-                    <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)' }}>Install Paw Paw App</div>
-                    <div style={{ fontSize: '11px', color: 'var(--muted)' }}>Fast booking & instant alerts</div>
-                  </div>
-                </div>
-                <span className="mobile-drawer-install-badge">Install</span>
-              </button>
-            )}
-
-            {/* Share Website Button in Mobile Menu */}
+          {/* Install Paw Paw App Card */}
+          {canShowInstall && (
             <button
               type="button"
-              onClick={handleShareApp}
-              className="mobile-drawer-share-row"
-              title="Share website with friends"
+              onClick={() => {
+                setMenuOpen(false)
+                promptInstall()
+              }}
+              className="mobile-drawer-install-card"
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div className="mobile-drawer-share-icon">
-                  {copiedLink ? <Check size={16} /> : <Share2 size={16} />}
+                <div className="mobile-drawer-install-icon">
+                  <Download size={16} />
                 </div>
-                <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text)' }}>
-                  {copiedLink ? 'Link Copied!' : 'Share Paw Paw'}
-                </span>
+                <div style={{ textAlign: 'left' }}>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)' }}>Install Paw Paw App</div>
+                  <div style={{ fontSize: '11px', color: 'var(--muted)' }}>Fast booking & instant alerts</div>
+                </div>
               </div>
-              <span className={`mobile-drawer-share-badge ${copiedLink ? 'copied' : ''}`}>
-                {copiedLink ? 'Copied ✓' : 'Share'}
-              </span>
+              <span className="mobile-drawer-install-badge">Install</span>
             </button>
+          )}
 
-            {/* Theme Switcher in Mobile Menu */}
-            <div className="mobile-drawer-theme-row">
-              <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text)' }}>Theme</span>
-              <ThemeSwitcher />
+          {/* Share Website Button in Mobile Menu */}
+          <button
+            type="button"
+            onClick={handleShareApp}
+            className="mobile-drawer-share-row"
+            title="Share website with friends"
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div className="mobile-drawer-share-icon">
+                {copiedLink ? <Check size={16} /> : <Share2 size={16} />}
+              </div>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text)' }}>
+                {copiedLink ? 'Link Copied!' : 'Share Paw Paw'}
+              </span>
             </div>
+            <span className={`mobile-drawer-share-badge ${copiedLink ? 'copied' : ''}`}>
+              {copiedLink ? 'Copied ✓' : 'Share'}
+            </span>
+          </button>
 
-            {/* At the end: User info section or Guest buttons */}
-            {user ? (
-              <>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', marginBottom: '6px', background: 'var(--accent-bg)', borderRadius: '12px', border: '1px solid var(--accent-border)' }}>
-                  {user.photoURL ? (
-                    <img src={user.photoURL} alt="" style={{ width: '34px', height: '34px', borderRadius: '50%', objectFit: 'cover' }} />
-                  ) : (
-                    <div style={{ width: '34px', height: '34px', borderRadius: '50%', background: 'var(--gradient)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', fontWeight: 700, color: '#000' }}>
-                      {(user.displayName || user.email || 'U')[0].toUpperCase()}
-                    </div>
-                  )}
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {user.displayName || user.email?.split('@')[0]}
-                    </div>
-                    <div style={{ fontSize: '11px', color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {user.email}
-                    </div>
+          {/* Theme Switcher in Mobile Menu */}
+          <div className="mobile-drawer-theme-row">
+            <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text)' }}>Theme</span>
+            <ThemeSwitcher />
+          </div>
+
+          {/* At the end: User info section or Guest buttons */}
+          {user ? (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', marginBottom: '6px', background: 'var(--accent-bg)', borderRadius: '12px', border: '1px solid var(--accent-border)' }}>
+                {user.photoURL ? (
+                  <img src={user.photoURL} alt="" style={{ width: '34px', height: '34px', borderRadius: '50%', objectFit: 'cover' }} />
+                ) : (
+                  <div style={{ width: '34px', height: '34px', borderRadius: '50%', background: 'var(--gradient)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', fontWeight: 700, color: '#000' }}>
+                    {(user.displayName || user.email || 'U')[0].toUpperCase()}
+                  </div>
+                )}
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {user.displayName || user.email?.split('@')[0]}
+                  </div>
+                  <div style={{ fontSize: '11px', color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {user.email}
                   </div>
                 </div>
-
-                {hasGoogleOnly && (
-                  <button
-                    onClick={() => { setShowPwModal(true); setMenuOpen(false) }}
-                    style={{ display: 'flex', alignItems: 'center', gap: '10px', width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: '10px', fontSize: '13px', color: 'var(--accent)', background: 'transparent', border: 'none', cursor: 'pointer', marginBottom: '2px' }}
-                  >
-                    <KeyRound size={15} /> Set Backup Password
-                  </button>
-                )}
-
-                <button
-                  onClick={handleLogoutClick}
-                  style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', padding: '10px 12px', borderRadius: '10px', background: 'none', border: 'none', color: '#ef4444', fontSize: '13px', cursor: 'pointer' }}
-                >
-                  <LogOut size={15} /> Logout
-                </button>
-              </>
-            ) : (
-              <div style={{ display: 'flex', gap: '10px', paddingTop: '4px' }}>
-                <Link to="/login" onClick={() => setMenuOpen(false)} className="btn btn-secondary" style={{ flex: 1, justifyContent: 'center' }}>Login</Link>
-                <Link to="/book" onClick={() => setMenuOpen(false)} className="btn btn-primary" style={{ flex: 1, justifyContent: 'center' }}>Book Now</Link>
               </div>
-            )}
-          </div>
-        )}
-      </nav>
+
+              {hasGoogleOnly && (
+                <button
+                  onClick={() => { setShowPwModal(true); setMenuOpen(false) }}
+                  style={{ display: 'flex', alignItems: 'center', gap: '10px', width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: '10px', fontSize: '13px', color: 'var(--accent)', background: 'transparent', border: 'none', cursor: 'pointer', marginBottom: '2px' }}
+                >
+                  <KeyRound size={15} /> Set Backup Password
+                </button>
+              )}
+
+              <button
+                onClick={handleLogoutClick}
+                style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', padding: '10px 12px', borderRadius: '10px', background: 'none', border: 'none', color: '#ef4444', fontSize: '13px', cursor: 'pointer' }}
+              >
+                <LogOut size={15} /> Logout
+              </button>
+            </>
+          ) : (
+            <div style={{ display: 'flex', gap: '10px', paddingTop: '4px' }}>
+              <Link to="/login" onClick={() => setMenuOpen(false)} className="btn btn-secondary" style={{ flex: 1, justifyContent: 'center' }}>Login</Link>
+              <Link to="/book" onClick={() => setMenuOpen(false)} className="btn btn-primary" style={{ flex: 1, justifyContent: 'center' }}>Book Now</Link>
+            </div>
+          )}
+        </div>
+      </aside>
 
       <style>{`
         .store-status-strip { position: relative; width: 100%; background: var(--card); border-top: 1px solid var(--border); box-shadow: 0 4px 14px rgba(0,0,0,0.06); }
@@ -898,6 +923,204 @@ export default function Navbar() {
           background: var(--accent-bg, rgba(192, 136, 32, 0.04));
           border: 1px solid var(--border);
           border-radius: 12px;
+        }
+        .nav-menu-btn {
+          transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+        }
+        .nav-menu-btn:active {
+          transform: scale(0.92);
+        }
+        .mobile-drawer-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 140;
+          background: rgba(18, 12, 8, 0.45);
+          backdrop-filter: blur(4px);
+          -webkit-backdrop-filter: blur(4px);
+          opacity: 0;
+          visibility: hidden;
+          pointer-events: none;
+          transition: opacity 0.38s ease, visibility 0s linear 0.38s;
+        }
+        .mobile-drawer-backdrop.open {
+          opacity: 1;
+          visibility: visible;
+          pointer-events: auto;
+          transition: opacity 0.38s ease, visibility 0s linear 0s;
+        }
+        .mobile-drawer-panel {
+          position: fixed;
+          top: 0;
+          right: 0;
+          bottom: 0;
+          z-index: 141;
+          width: min(295px, 80vw);
+          max-width: 100vw;
+          background: var(--surface);
+          border-left: 1px solid var(--border);
+          border-top-left-radius: 18px;
+          border-bottom-left-radius: 18px;
+          box-shadow: -14px 0 42px rgba(0, 0, 0, 0.24);
+          display: flex;
+          flex-direction: column;
+          transform: translateX(100%);
+          visibility: hidden;
+          pointer-events: none;
+          transition: transform 0.36s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s linear 0.36s;
+          will-change: transform;
+          overflow: hidden;
+        }
+        .mobile-drawer-panel.open {
+          transform: translateX(0);
+          visibility: visible;
+          pointer-events: auto;
+          transition: transform 0.44s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0s;
+        }
+        .mobile-drawer-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 14px 16px;
+          border-bottom: 1px solid var(--border);
+          background: var(--card, var(--surface));
+          flex-shrink: 0;
+        }
+        .mobile-drawer-title {
+          font-family: 'Playfair Display', Georgia, serif;
+          font-size: 17px;
+          font-weight: 700;
+          color: var(--text);
+          letter-spacing: 0.2px;
+        }
+        .mobile-drawer-close-btn {
+          width: 34px;
+          height: 34px;
+          border-radius: 10px;
+          border: 1px solid var(--accent-border);
+          background: var(--accent-bg);
+          color: var(--accent);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          transition: transform 0.2s ease, background 0.2s ease;
+          -webkit-tap-highlight-color: transparent;
+        }
+        @media (hover: hover) {
+          .mobile-drawer-close-btn:hover {
+            transform: rotate(90deg);
+            background: var(--accent);
+            color: #000;
+          }
+        }
+        .mobile-drawer-close-btn:active {
+          transform: scale(0.92);
+        }
+        .mobile-drawer-body {
+          flex: 1;
+          overflow-y: auto;
+          padding: 12px 14px calc(24px + env(safe-area-inset-bottom, 0px));
+          overscroll-behavior: contain;
+        }
+        .mobile-drawer-link {
+          transition: transform 0.16s ease, background 0.18s ease, color 0.18s ease;
+          -webkit-tap-highlight-color: transparent;
+        }
+        .mobile-drawer-link:active {
+          transform: scale(0.97);
+        }
+        .mobile-drawer-link span {
+          display: inline-block;
+        }
+        @keyframes mobileDrawerHeaderIn {
+          from {
+            opacity: 0;
+            transform: translateX(-18px);
+          }
+          to {
+            opacity: 1;
+            transform: translateX(0);
+          }
+        }
+        @keyframes mobileDrawerOptionIn {
+          0% {
+            opacity: 0;
+            transform: translateX(-34px) scale(0.96);
+          }
+          70% {
+            opacity: 1;
+            transform: translateX(3px) scale(1);
+          }
+          100% {
+            opacity: 1;
+            transform: translateX(0) scale(1);
+          }
+        }
+        @keyframes mobileDrawerTextSlide {
+          0% {
+            opacity: 0;
+            transform: translateX(-16px);
+          }
+          100% {
+            opacity: 1;
+            transform: translateX(0);
+          }
+        }
+        .mobile-drawer-panel.open .mobile-drawer-header > * {
+          animation: mobileDrawerHeaderIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+        }
+        .mobile-drawer-panel.open .mobile-drawer-body > * {
+          animation: mobileDrawerOptionIn 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+          will-change: transform, opacity;
+        }
+        .mobile-drawer-panel.open .mobile-drawer-link span {
+          animation: mobileDrawerTextSlide 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(1),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(1) span  { animation-delay: 0.12s; }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(2),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(2) span  { animation-delay: 0.17s; }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(3),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(3) span  { animation-delay: 0.22s; }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(4),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(4) span  { animation-delay: 0.27s; }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(5),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(5) span  { animation-delay: 0.32s; }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(6),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(6) span  { animation-delay: 0.37s; }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(7),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(7) span  { animation-delay: 0.42s; }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(8),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(8) span  { animation-delay: 0.47s; }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(9),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(9) span  { animation-delay: 0.52s; }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(10),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(10) span { animation-delay: 0.57s; }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(11),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(11) span { animation-delay: 0.62s; }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(12),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(12) span { animation-delay: 0.67s; }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(13),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(13) span { animation-delay: 0.72s; }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(14),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(14) span { animation-delay: 0.77s; }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(15),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(15) span { animation-delay: 0.82s; }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(16),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(16) span { animation-delay: 0.87s; }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(17),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(17) span { animation-delay: 0.92s; }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(18),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(18) span { animation-delay: 0.97s; }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(19),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(19) span { animation-delay: 1.02s; }
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(20),
+        .mobile-drawer-panel.open .mobile-drawer-body > *:nth-child(20) span { animation-delay: 1.07s; }
+        @media (min-width: 769px) {
+          .mobile-drawer-backdrop,
+          .mobile-drawer-panel {
+            display: none !important;
+          }
         }
         @media (max-width: 600px) {
           .nav-header-inner {
