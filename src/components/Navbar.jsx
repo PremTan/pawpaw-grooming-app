@@ -206,7 +206,7 @@ export default function Navbar() {
   const navLinks = [
     { path: '/', label: 'Home', icon: <Home size={14} /> },
     { path: '/services', label: 'Services', icon: <Scissors size={14} /> },
-    { path: '/boarding', label: 'Pet Boarding', icon: <Building2 size={14} /> },
+    { path: '/pet-boarding', label: 'Pet Boarding', icon: <Building2 size={14} /> },
     { path: '/walking', label: 'Pet Walking', icon: <Footprints size={14} /> },
     { path: '/gallery', label: 'Gallery', icon: <Image size={14} /> },
     { path: '/reviews', label: 'Reviews', icon: <MessageSquare size={14} /> },
@@ -560,7 +560,7 @@ export default function Navbar() {
             </Link>
 
             {/* 3. Pet Boarding */}
-            <Link to="/boarding" onClick={() => setMenuOpen(false)} style={mobileLinkStyle(isActive('/boarding'))}>
+            <Link to="/pet-boarding" onClick={() => setMenuOpen(false)} style={mobileLinkStyle(isActive('/pet-boarding'))}>
               <Building2 size={15} /> Pet Boarding
             </Link>
 

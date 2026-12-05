@@ -846,13 +846,12 @@ function HeroSlider() {
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => setShowBoardingLearnMore(true)}
+                <Link
+                  to="/pet-boarding"
                   className="home-boarding-btn-secondary"
                 >
-                  Learn More <ArrowRight size={15} />
-                </button>
+                  Explore Hostel & Photos <ArrowRight size={15} />
+                </Link>
 
                 {boardingSettings?.acceptBookings === false && (
                   <>
@@ -2457,7 +2456,7 @@ export default function Home() {
       duration: 'Pet Hostelling',
       icon: <Hotel size={30} />,
       iconImageUrl: boardingSettings?.bannerImageUrl || boardingHeroPets,
-      to: '/boarding',
+      to: '/pet-boarding',
     },
     ...homeServices.slice(0, 3),
     ...packages.slice(0, Math.max(0, 3 - homeServices.slice(0, 3).length)).map(pkg => ({

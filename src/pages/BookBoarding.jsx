@@ -126,6 +126,8 @@ export default function BookBoarding() {
 
   const todayStr = format(startOfToday(), 'yyyy-MM-dd')
   const tomorrowStr = format(addDays(startOfToday(), 1), 'yyyy-MM-dd')
+  const preCheckInDate = searchParams.get('checkInDate')
+  const preCheckOutDate = searchParams.get('checkOutDate')
 
   const [form, setForm] = useState({
     // Step 1: Pet Details
@@ -145,9 +147,9 @@ export default function BookBoarding() {
     medicines: '',
 
     // Step 2: Stay Details
-    checkInDate: todayStr,
+    checkInDate: (preCheckInDate && /^\d{4}-\d{2}-\d{2}$/.test(preCheckInDate) && preCheckInDate >= todayStr) ? preCheckInDate : todayStr,
     checkInTime: '10:00 AM',
-    checkOutDate: tomorrowStr,
+    checkOutDate: (preCheckOutDate && /^\d{4}-\d{2}-\d{2}$/.test(preCheckOutDate) && preCheckOutDate >= todayStr) ? preCheckOutDate : tomorrowStr,
     checkOutTime: '11:00 PM',
 
     // Step 3: Food and Feeding

@@ -62,6 +62,7 @@ import {
   X,
   Bed,
   ImagePlus,
+  Images,
   Upload,
   ZoomIn,
 } from 'lucide-react'
@@ -70,6 +71,8 @@ import { useAuth } from '../context/AuthContext'
 import { useNotifications } from '../context/NotificationContext'
 import Spinner from '../components/Spinner'
 import Toast from '../components/Toast'
+import BoardingLandingEditorModal from './BoardingLandingEditorModal'
+import { syncBoardingLiveStats } from '../utils/boardingLanding'
 import { uploadToCloudinary } from '../utils/cloudinary'
 import { IMAGE_FILE_ACCEPT, validateImageFile } from '../utils/imageCompression'
 import defaultBoardingHeroImg from '../assets/boarding-hero-pets.png'
@@ -329,6 +332,7 @@ export default function AdminBoarding() {
 
   // Settings modal
   const [showSettingsModal, setShowSettingsModal] = useState(false)
+  const [showLandingEditor, setShowLandingEditor] = useState(false)
   const [savedSettings, setSavedSettings] = useState(null)
   const [settingsDraft, setSettingsDraft] = useState(null)
   const [uploadingBanner, setUploadingBanner] = useState(false)
@@ -420,6 +424,7 @@ export default function AdminBoarding() {
       setBookings(rows)
       cachedBoardingData = rows
       cachedBoardingTime = Date.now()
+      syncBoardingLiveStats(db, rows).catch(() => {})
     } catch {
       try {
         const snap2 = await getDocs(collection(db, 'boardingBookings'))
@@ -1317,14 +1322,9 @@ export default function AdminBoarding() {
         </div>
 
         <div className="header-actions">
-          <button
-            type="button"
-            onClick={toggleBookingsOpen}
-            className={`pill-status-btn ${(savedSettings?.acceptBookings !== false) ? 'open' : 'closed'}`}
-            title="Click to toggle booking availability"
-          >
-            <span className="dot" />
-            <span>{(savedSettings?.acceptBookings !== false) ? 'Bookings Open' : 'Bookings Closed'}</span>
+          <button onClick={() => setShowLandingEditor(true)} className="btn btn-secondary action-btn" title="Edit Hostel Landing Page & Photos">
+            <Images size={14} />
+            <span>Landing Page</span>
           </button>
 
           <button onClick={openSettingsModal} className="btn btn-secondary action-btn">
@@ -4233,6 +4233,16 @@ export default function AdminBoarding() {
           </div>
         </div>
       )}
+
+      <BoardingLandingEditorModal
+        isOpen={showLandingEditor}
+        onClose={() => setShowLandingEditor(false)}
+        liveStaysCount={bookings.filter(b => b.status !== 'cancelled').length}
+        onSaved={(msg) => {
+          setToastType('success')
+          setToastMessage(msg || 'Landing page updated!')
+        }}
+      />
 
       {/* ============================================================
           SCOPED STYLES FOR ADMIN BOARDING & MODALS

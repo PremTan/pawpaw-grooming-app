@@ -28,6 +28,11 @@ const ROUTE_SEO = {
     description: 'Hygienic, 24/7 attended, cage-free dog and cat boarding hostel in Narhe, Pune. Nutritious meals, play areas, and daily video/photo updates.',
     keywords: 'pet boarding Narhe Pune, dog hostel Narhe, cat boarding Narhe Pune, pet boarding Pune, dog hostel near Dhayari, dog daycare Narhe, pet hotel Pune',
   },
+  '/pet-boarding': {
+    title: 'Pet Boarding Hostel in Narhe, Pune | Dog & Cat Care Photos & Location | Paw Paw',
+    description: 'Tour Paw Paw’s cage-free dog & cat boarding hostel in Narhe, Pune. View real hostel photos, dog & cat care routines, daily rates, safety standards, and directions.',
+    keywords: 'pet boarding hostel Narhe Pune, dog hostel Narhe photos, cat boarding Narhe Pune, cage free dog boarding Pune, paw paw pet hostel Narhe',
+  },
   '/gallery': {
     title: 'Pet Transformations & Boarding Gallery | Paw Paw Pune',
     description: 'See happy pets after their haircuts, baths, spa treatments, and fun play sessions at Paw Paw Pet Care Centre in Pune.',

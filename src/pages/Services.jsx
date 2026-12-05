@@ -353,9 +353,14 @@ export default function Services() {
                   Spacious suites, 24/7 supervision, daily exercise, personalized feeding, and daily WhatsApp updates.
                 </p>
               </div>
-              <Link to="/boarding" className="btn btn-primary" style={{ padding: '12px 24px', fontSize: '14px', textDecoration: 'none' }}>
-                <Calendar size={16} /> Book Pet Boarding
-              </Link>
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                <Link to="/pet-boarding" className="btn btn-secondary" style={{ padding: '12px 20px', fontSize: '14px', textDecoration: 'none' }}>
+                  Explore Hostel & Photos
+                </Link>
+                <Link to="/boarding" className="btn btn-primary" style={{ padding: '12px 24px', fontSize: '14px', textDecoration: 'none' }}>
+                  <Calendar size={16} /> Book Pet Boarding
+                </Link>
+              </div>
             </div>
 
             <div className="services-help-strip">
