@@ -207,7 +207,7 @@ export default function Navbar() {
     { path: '/', label: 'Home', icon: <Home size={14} /> },
     { path: '/services', label: 'Services', icon: <Scissors size={14} /> },
     { path: '/pet-boarding', label: 'Pet Boarding', icon: <Building2 size={14} /> },
-    { path: '/walking', label: 'Pet Walking', icon: <Footprints size={14} /> },
+    { path: '/pet-walking', label: 'Pet Walking', icon: <Footprints size={14} /> },
     { path: '/gallery', label: 'Gallery', icon: <Image size={14} /> },
     { path: '/reviews', label: 'Reviews', icon: <MessageSquare size={14} /> },
     { path: '/team', label: 'Our Team', icon: <Users size={14} /> },
@@ -565,7 +565,7 @@ export default function Navbar() {
             </Link>
 
             {/* 4. Pet Walking */}
-            <Link to="/walking" onClick={() => setMenuOpen(false)} style={mobileLinkStyle(isActive('/walking'))}>
+            <Link to="/pet-walking" onClick={() => setMenuOpen(false)} style={mobileLinkStyle(isActive('/pet-walking'))}>
               <Footprints size={15} /> Pet Walking
             </Link>
 

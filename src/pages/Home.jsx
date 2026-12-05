@@ -1048,13 +1048,12 @@ function HeroSlider() {
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => setShowWalkingLearnMore(true)}
+                <Link
+                  to="/pet-walking"
                   className="home-boarding-btn-secondary"
                 >
-                  Learn More <ArrowRight size={15} />
-                </button>
+                  Explore Walking & Packs <ArrowRight size={15} />
+                </Link>
 
                 {walkingSettings?.acceptBookings === false && (
                   <>
@@ -2446,7 +2445,7 @@ export default function Home() {
       duration: homeWalkingDurationSummary,
       icon: <Footprints size={30} />,
       iconImageUrl: walkingSettings?.bannerImageUrl || petWalkingHero,
-      to: '/book-walking',
+      to: '/pet-walking',
     },
     {
       id: 'pet-boarding',

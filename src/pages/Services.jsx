@@ -237,9 +237,9 @@ export default function Services() {
                   </div>
                 </div>
                 <div className="services-card-actions">
-                  <button type="button" className="btn btn-secondary" onClick={() => setShowWalkingModal(true)}>
+                  <Link to="/pet-walking" className="btn btn-secondary">
                     View Details
-                  </button>
+                  </Link>
                   {(!walkingSettings || walkingSettings?.acceptBookings !== false) ? (
                     <Link to="/book-walking" className="btn btn-primary">
                       Book a Walk <ArrowRight size={16} />
@@ -287,9 +287,9 @@ export default function Services() {
                   </div>
                 </div>
                 <div className="services-card-actions">
-                  <button type="button" className="btn btn-secondary" onClick={() => setShowBoardingModal(true)}>
+                  <Link to="/pet-boarding" className="btn btn-secondary">
                     View Details
-                  </button>
+                  </Link>
                   {(!boardingSettings || boardingSettings?.acceptBookings !== false) ? (
                     <Link to="/boarding" className="btn btn-primary">
                       Book Boarding <ArrowRight size={16} />

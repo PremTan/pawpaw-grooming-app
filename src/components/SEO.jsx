@@ -23,6 +23,11 @@ const ROUTE_SEO = {
     description: 'Professional daily dog walking service with certified walkers, live GPS tracking, pee/poop updates, and photo reports in Dhayari, Pune.',
     keywords: 'dog walking service Pune, dog walker Dhayari, monthly dog walking package, pet exercise Pune',
   },
+  '/pet-walking': {
+    title: 'GPS-Tracked Daily Dog Walking in Dhayari & Narhe, Pune | Paw Paw',
+    description: 'Doorstep daily dog walking in Dhayari, Narhe & Sinhagad Road, Pune. View live GPS tracking features, weekly & monthly walk packs, shift timings, and verified handlers.',
+    keywords: 'dog walking Dhayari Pune, dog walker Narhe, GPS tracked dog walking Pune, monthly dog walking pack Pune, paw paw dog walking',
+  },
   '/book-boarding': {
     title: 'Cage-Free Pet Boarding & Dog Hostel in Narhe, Pune | Paw Paw',
     description: 'Hygienic, 24/7 attended, cage-free dog and cat boarding hostel in Narhe, Pune. Nutritious meals, play areas, and daily video/photo updates.',

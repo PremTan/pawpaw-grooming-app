@@ -23,6 +23,7 @@ import Reviews     from './pages/Reviews'
 import Login       from './pages/Login'
 // Lazy-loaded secondary pages
 const BoardingLanding = lazy(() => import('./pages/BoardingLanding'))
+const WalkingLanding = lazy(() => import('./pages/WalkingLanding'))
 const Gallery = lazy(() => import('./pages/Gallery'))
 const Team = lazy(() => import('./pages/Team'))
 const ServiceDetail = lazy(() => import('./pages/ServiceDetail'))
@@ -183,6 +184,7 @@ export default function App() {
         <Route path="team" element={<Team />} />
         <Route path="gallery" element={<Gallery />} />
         <Route path="pet-boarding" element={<BoardingLanding />} />
+        <Route path="pet-walking" element={<WalkingLanding />} />
         <Route path="login" element={<Login />} />
         <Route path="book" element={<ProtectedRoute><Book /></ProtectedRoute>} />
         <Route path="boarding" element={<ProtectedRoute><BookBoarding /></ProtectedRoute>} />

@@ -37,6 +37,8 @@ import { uploadToCloudinary } from '../utils/cloudinary'
 import { IMAGE_FILE_ACCEPT, validateImageFile } from '../utils/imageCompression'
 import petWalkingHero from '../assets/pet-walking-hero.jpg'
 import LiveWalkModal from '../components/LiveWalkModal'
+import WalkingLandingEditorModal from './WalkingLandingEditorModal'
+import { syncWalkingLiveStats } from '../utils/walkingLanding'
 import { formatDistance, formatDurationHuman, calculatePace, calculateCalories } from '../utils/geoUtils'
 import {
   Calendar,
@@ -45,6 +47,7 @@ import {
   Clock,
   Dog,
   Footprints,
+  Images,
   IndianRupee,
   Info,
   MapPin,
@@ -207,6 +210,7 @@ export default function AdminWalking() {
   const [sortBy, setSortBy] = useState('latest')
   const [assigningId, setAssigningId] = useState('')
   const [liveTrackingBooking, setLiveTrackingBooking] = useState(null)
+  const [showLandingEditor, setShowLandingEditor] = useState(false)
 
   // Auto-dismiss toast
   useEffect(() => {
@@ -221,7 +225,9 @@ export default function AdminWalking() {
     try {
       const q = query(collection(db, 'walkingBookings'), orderBy('createdAt', 'desc'))
       const snap = await getDocs(q)
-      setBookings(snap.docs.map(d => ({ id: d.id, ...d.data() })))
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      setBookings(list)
+      syncWalkingLiveStats(db, list).catch(() => {})
     } catch {
       // Fallback query without composite ordering if index pending
       try {
@@ -266,6 +272,7 @@ export default function AdminWalking() {
           if (isMounted) {
             setBookings(list)
             setLoadingBookings(false)
+            syncWalkingLiveStats(db, list).catch(() => {})
           }
         },
         () => {
@@ -286,6 +293,7 @@ export default function AdminWalking() {
                 if (isMounted) {
                   setBookings(list)
                   setLoadingBookings(false)
+                  syncWalkingLiveStats(db, list).catch(() => {})
                 }
               },
               () => {
@@ -1002,6 +1010,28 @@ ${portalUrl}`
             >
               <RefreshCw size={11} style={{ animation: loadingBookings ? 'spin 1s linear infinite' : 'none' }} />
               Refresh
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowLandingEditor(true)}
+              style={{
+                background: 'var(--surface)',
+                border: '1px solid var(--border)',
+                color: 'var(--text)',
+                borderRadius: '999px',
+                padding: '4px 11px',
+                fontSize: '11px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                transition: 'all 0.15s ease',
+              }}
+              title="Edit Pet Walking Landing Page & Photos"
+            >
+              <Images size={11} />
+              Landing Page
             </button>
           </div>
           <h1 style={{ fontSize: '22px', fontWeight: 900, color: 'var(--text)', margin: 0 }}>
@@ -4147,6 +4177,13 @@ ${portalUrl}`
           onClose={() => setLiveTrackingBooking(null)}
         />
       )}
+
+      <WalkingLandingEditorModal
+        isOpen={showLandingEditor}
+        onClose={() => setShowLandingEditor(false)}
+        liveWalksCount={bookings.filter(b => b.status !== 'cancelled').length}
+        onSaved={(msg) => setToastMessage(msg || 'Walking landing page updated!')}
+      />
 
       {/* Scoped responsive styles */}
       <style>{`

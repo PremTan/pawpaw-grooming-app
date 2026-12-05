@@ -80,10 +80,21 @@
   transform: translateY(0) scale(1);
 }
 
-.bl-stagger-1 { transition-delay: 0.06s; }
-.bl-stagger-2 { transition-delay: 0.14s; }
-.bl-stagger-3 { transition-delay: 0.22s; }
-.bl-stagger-4 { transition-delay: 0.30s; }
+.bl-stagger-1 {
+  transition-delay: 0.06s;
+}
+
+.bl-stagger-2 {
+  transition-delay: 0.14s;
+}
+
+.bl-stagger-3 {
+  transition-delay: 0.22s;
+}
+
+.bl-stagger-4 {
+  transition-delay: 0.30s;
+}
 
 /* ============================================================
    1. EDITORIAL HERO + AUTO-CYCLING PHOTO DECK
@@ -100,9 +111,17 @@
   animation: blRiseSpring 0.75s cubic-bezier(0.34, 1.35, 0.64, 1) both;
 }
 
-.bl-hero-stagger-2 { animation-delay: 0.1s; }
-.bl-hero-stagger-3 { animation-delay: 0.18s; }
-.bl-hero-stagger-4 { animation-delay: 0.26s; }
+.bl-hero-stagger-2 {
+  animation-delay: 0.1s;
+}
+
+.bl-hero-stagger-3 {
+  animation-delay: 0.18s;
+}
+
+.bl-hero-stagger-4 {
+  animation-delay: 0.26s;
+}
 
 .bl-live-pill {
   display: inline-flex;
@@ -1384,10 +1403,27 @@
   z-index: 2;
 }
 
-.bl-lightbox-close { top: 12px; right: 12px; width: 36px; height: 36px; }
-.bl-lightbox-nav { top: 45%; transform: translateY(-50%); width: 40px; height: 40px; }
-.bl-lightbox-nav.prev { left: 12px; }
-.bl-lightbox-nav.next { right: 12px; }
+.bl-lightbox-close {
+  top: 12px;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+}
+
+.bl-lightbox-nav {
+  top: 45%;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 40px;
+}
+
+.bl-lightbox-nav.prev {
+  left: 12px;
+}
+
+.bl-lightbox-nav.next {
+  right: 12px;
+}
 
 .bl-lightbox-footer {
   padding: 12px 18px;
@@ -1412,53 +1448,112 @@
 
 /* Keyframes */
 @keyframes blRiseSpring {
-  from { opacity: 0; transform: translateY(26px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from {
+    opacity: 0;
+    transform: translateY(26px) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 @keyframes blSlideFadeZoom {
-  from { opacity: 0.3; transform: scale(1.06); }
-  to { opacity: 1; transform: scale(1); }
+  from {
+    opacity: 0.3;
+    transform: scale(1.06);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 @keyframes blTabSwap {
-  from { opacity: 0; transform: translateY(14px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 @keyframes blOrbDrift {
-  from { transform: translate(0, 0) scale(1); }
-  to { transform: translate(24px, -26px) scale(1.09); }
+  from {
+    transform: translate(0, 0) scale(1);
+  }
+
+  to {
+    transform: translate(24px, -26px) scale(1.09);
+  }
 }
 
 @keyframes blFloatGentle {
-  0%, 100% { transform: translateY(0) rotate(var(--r, -4deg)); }
-  50% { transform: translateY(-8px) rotate(var(--r, -4deg)); }
+
+  0%,
+  100% {
+    transform: translateY(0) rotate(var(--r, -4deg));
+  }
+
+  50% {
+    transform: translateY(-8px) rotate(var(--r, -4deg));
+  }
 }
 
 @keyframes blShineSweep {
-  0%, 65% { left: -120%; }
-  100% { left: 145%; }
+
+  0%,
+  65% {
+    left: -120%;
+  }
+
+  100% {
+    left: 145%;
+  }
 }
 
 @keyframes blMarquee {
-  0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(-50%, 0, 0); }
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
 }
 
 @keyframes blPing {
-  0% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.6); }
-  70% { box-shadow: 0 0 0 8px rgba(22, 163, 74, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
+  0% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.6);
+  }
+
+  70% {
+    box-shadow: 0 0 0 8px rgba(22, 163, 74, 0);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0);
+  }
 }
 
 @keyframes blFadeOnly {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 /* Responsive */
 @media (max-width: 960px) {
+
   .bl-hero-grid,
   .bl-care-panel,
   .bl-dual-info-grid,
@@ -1632,5 +1727,137 @@
 
   .bl-final-cta {
     padding: 22px 16px;
+  }
+}
+
+/* ============================================================
+   WALKING LANDING SPECIFIC HELPERS (Shared Luxury Theme)
+   ============================================================ */
+.wl-plan-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wl-chip-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.wl-chip-group::-webkit-scrollbar {
+  display: none;
+}
+
+.wl-chip-btn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.22s ease;
+}
+
+.wl-chip-btn.active {
+  background: var(--gradient);
+  color: #fff;
+}
+
+.wl-chip-badge {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(22, 163, 74, 0.14);
+  color: #15803d;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.wl-chip-btn.active .wl-chip-badge {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+.wl-area-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 18px;
+}
+
+.wl-area-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.wl-area-tag svg {
+  color: var(--accent);
+}
+
+.wl-shifts-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 18px;
+  display: grid;
+  gap: 14px;
+}
+
+.wl-shift-title {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+
+.wl-slot-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wl-slot-pill {
+  padding: 5px 11px;
+  border-radius: 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+@media (max-width: 640px) {
+  .wl-chip-btn {
+    padding: 5px 10px;
+    font-size: 11.5px;
+  }
+
+  .wl-shifts-box {
+    padding: 14px;
   }
 }

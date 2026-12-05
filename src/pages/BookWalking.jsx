@@ -1,6 +1,6 @@
 // src/pages/BookWalking.jsx
 import { useState, useEffect, useRef, useMemo } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { collection, addDoc, getDocs, getDoc, query, where, serverTimestamp, doc, setDoc } from 'firebase/firestore'
 import { format, addDays, startOfToday } from 'date-fns'
 import { ADMIN_EMAIL, db } from '../firebase'
@@ -290,7 +290,12 @@ export default function BookWalking() {
   const { user, profile, isBlocked } = useAuth()
   const { sendNotification } = useNotifications() || {}
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const topRef = useRef(null)
+
+  const prePlanType = ['single', 'weekly', 'monthly'].includes(searchParams.get('planType')) ? searchParams.get('planType') : 'single'
+  const preFrequency = ['once_daily', 'twice_daily'].includes(searchParams.get('frequency')) ? searchParams.get('frequency') : 'once_daily'
+  const preDuration = Number(searchParams.get('duration')) || 30
 
   const [step, setStep] = useState(1) // 1: Dog & Address, 2: Duration & Slots, 3: Review & Submit
   const [settings, setSettings] = useState(DEFAULT_WALKING_SETTINGS)
@@ -341,10 +346,10 @@ export default function BookWalking() {
     mapPinUrl: '',
     locationCoords: null,
     // Booking Details
-    planType: 'single', // 'single' | 'weekly' | 'monthly'
-    frequency: 'once_daily', // 'once_daily' | 'twice_daily'
+    planType: prePlanType, // 'single' | 'weekly' | 'monthly'
+    frequency: preFrequency, // 'once_daily' | 'twice_daily'
     schedulePattern: 'weekdays', // 'weekdays' | 'all_days'
-    duration: 30, // 30 | 45 | 60
+    duration: preDuration, // 30 | 45 | 60
     date: tomorrowStr,
     slot: '',
     eveningSlot: '',
