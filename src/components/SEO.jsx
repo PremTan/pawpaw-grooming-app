@@ -5,8 +5,8 @@ import { useLocation } from 'react-router-dom'
 const ROUTE_SEO = {
   '/': {
     title: 'Paw Paw | Best Pet Grooming, Boarding & Dog Walking in Pune',
-    description: 'Paw Paw is Pune\'s premier pet care centre in Dhayari offering salon & home pet grooming, cage-free pet boarding hostel, and daily GPS-tracked dog walking.',
-    keywords: 'pet grooming Pune, dog grooming Dhayari, cat grooming Pune, pet boarding Pune, dog hostel Pune, dog walker Pune, pet salon',
+    description: 'Paw Paw is Pune\'s premier pet care centre in Dhayari offering salon & home pet grooming, cage-free pet boarding hostel in Narhe, and daily GPS-tracked dog walking.',
+    keywords: 'pet grooming Pune, dog grooming Dhayari, cat grooming Pune, pet boarding Narhe Pune, dog hostel Narhe, dog hostel Pune, dog walker Pune, pet salon',
   },
   '/services': {
     title: 'Pet Grooming & Spa Packages in Pune | Paw Paw Centre',
@@ -24,9 +24,9 @@ const ROUTE_SEO = {
     keywords: 'dog walking service Pune, dog walker Dhayari, monthly dog walking package, pet exercise Pune',
   },
   '/book-boarding': {
-    title: 'Cage-Free Pet Boarding & Dog Hostel in Pune | Paw Paw',
-    description: 'Hygienic, 24/7 attended, cage-free dog and cat boarding hostel in Dhayari, Pune. Nutritious meals, play areas, and daily video/photo updates.',
-    keywords: 'pet boarding Pune, dog hostel Dhayari, cat boarding Pune, dog daycare Pune, pet hotel Pune',
+    title: 'Cage-Free Pet Boarding & Dog Hostel in Narhe, Pune | Paw Paw',
+    description: 'Hygienic, 24/7 attended, cage-free dog and cat boarding hostel in Narhe, Pune. Nutritious meals, play areas, and daily video/photo updates.',
+    keywords: 'pet boarding Narhe Pune, dog hostel Narhe, cat boarding Narhe Pune, pet boarding Pune, dog hostel near Dhayari, dog daycare Narhe, pet hotel Pune',
   },
   '/gallery': {
     title: 'Pet Transformations & Boarding Gallery | Paw Paw Pune',
@@ -147,6 +147,7 @@ export default function SEO() {
           'areaServed': [
             { '@type': 'City', 'name': 'Pune' },
             { '@type': 'AdministrativeArea', 'name': 'Dhayari' },
+            { '@type': 'AdministrativeArea', 'name': 'Narhe' },
             { '@type': 'AdministrativeArea', 'name': 'Sinhagad Road' },
             { '@type': 'AdministrativeArea', 'name': 'Katraj' },
             { '@type': 'AdministrativeArea', 'name': 'Kothrud' },
