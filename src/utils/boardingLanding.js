@@ -15,6 +15,9 @@ export const DEFAULT_BOARDING_LANDING = {
   heroSubtitle:
     '24/7 attended, sanitized, cage-free boarding suites for dogs and cats in Narhe, Pune with dedicated play zones & personalized care.',
   heroImageUrl: '',
+  heroPhotos: [],
+  heroDogPeekUrl: '',
+  heroCatPeekUrl: '',
   heroHighlights: [
     '24/7 Loving Caretakers',
     'Sanitized & Cage-Free Suites',
@@ -210,6 +213,16 @@ export function normalizeBoardingLanding(raw = {}) {
       }))
     : []
 
+  const heroPhotos = Array.isArray(raw.heroPhotos)
+    ? raw.heroPhotos
+      .filter(p => p && String(p.url || '').trim())
+      .map((p, idx) => ({
+        id: String(p.id || `bhero-${idx + 1}`),
+        url: String(p.url).trim(),
+        label: String(p.label || '').trim(),
+      }))
+    : []
+
   const amenities = Array.isArray(raw.amenities) && raw.amenities.length > 0
     ? raw.amenities
       .filter(a => a && String(a.title || '').trim())
@@ -247,6 +260,9 @@ export function normalizeBoardingLanding(raw = {}) {
     heroTitle: String(raw.heroTitle || DEFAULT_BOARDING_LANDING.heroTitle).trim(),
     heroSubtitle: String(raw.heroSubtitle || DEFAULT_BOARDING_LANDING.heroSubtitle).trim(),
     heroImageUrl: String(raw.heroImageUrl || '').trim(),
+    heroPhotos,
+    heroDogPeekUrl: String(raw.heroDogPeekUrl || '').trim(),
+    heroCatPeekUrl: String(raw.heroCatPeekUrl || '').trim(),
     heroHighlights: normalizeStringList(raw.heroHighlights, DEFAULT_BOARDING_LANDING.heroHighlights),
 
     galleryHeading: String(raw.galleryHeading || DEFAULT_BOARDING_LANDING.galleryHeading).trim(),
@@ -285,15 +301,15 @@ export function normalizeBoardingLanding(raw = {}) {
 
     stats: Array.isArray(raw.stats) && raw.stats.length > 0
       ? (() => {
-          const filtered = raw.stats
-            .filter(s => s && String(s.value || '').trim() && s.id !== 'stat-stays' && s.id !== 'stat-rating')
-            .map((s, idx) => ({
-              id: String(s.id || `stat-${idx + 1}`),
-              value: String(s.value || '').trim(),
-              label: String(s.label || '').trim(),
-            }))
-          return filtered.length > 0 ? filtered : DEFAULT_BOARDING_LANDING.stats.map(s => ({ ...s }))
-        })()
+        const filtered = raw.stats
+          .filter(s => s && String(s.value || '').trim() && s.id !== 'stat-stays' && s.id !== 'stat-rating')
+          .map((s, idx) => ({
+            id: String(s.id || `stat-${idx + 1}`),
+            value: String(s.value || '').trim(),
+            label: String(s.label || '').trim(),
+          }))
+        return filtered.length > 0 ? filtered : DEFAULT_BOARDING_LANDING.stats.map(s => ({ ...s }))
+      })()
       : DEFAULT_BOARDING_LANDING.stats.map(s => ({ ...s })),
 
     includedItems: normalizeStringList(raw.includedItems, DEFAULT_BOARDING_LANDING.includedItems),

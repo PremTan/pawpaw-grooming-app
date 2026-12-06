@@ -15,6 +15,7 @@ export const DEFAULT_WALKING_LANDING = {
   heroSubtitle:
     'Reliable morning & evening doorstep dog walking around Dhayari, Narhe & Sinhagad Road with live GPS route tracking and verified handlers.',
   heroImageUrl: '',
+  heroPhotos: [],
   heroHighlights: [
     'Real-Time GPS Route Map',
     'Doorstep Pick-up & Drop-off',
@@ -210,6 +211,16 @@ const normalizeStringList = (arr, fallback) => {
 }
 
 export function normalizeWalkingLanding(raw = {}) {
+  const heroPhotos = Array.isArray(raw.heroPhotos)
+    ? raw.heroPhotos
+        .filter(p => p && String(p.url || '').trim())
+        .map((p, idx) => ({
+          id: String(p.id || `whero-${idx + 1}`),
+          url: String(p.url).trim(),
+          label: String(p.label || '').trim(),
+        }))
+    : []
+
   const photos = Array.isArray(raw.photos)
     ? raw.photos
         .filter(p => p && String(p.url || '').trim())
@@ -259,6 +270,7 @@ export function normalizeWalkingLanding(raw = {}) {
     heroTitle: String(raw.heroTitle || DEFAULT_WALKING_LANDING.heroTitle).trim(),
     heroSubtitle: String(raw.heroSubtitle || DEFAULT_WALKING_LANDING.heroSubtitle).trim(),
     heroImageUrl: String(raw.heroImageUrl || '').trim(),
+    heroPhotos,
     heroHighlights: normalizeStringList(raw.heroHighlights, DEFAULT_WALKING_LANDING.heroHighlights),
 
     liveWalksCount: Math.max(0, Number(raw.liveWalksCount || 0) || 0),

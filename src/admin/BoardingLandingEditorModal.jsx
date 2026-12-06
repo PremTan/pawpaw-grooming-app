@@ -99,6 +99,7 @@ export default function BoardingLandingEditorModal({ isOpen, onClose, onSaved, l
   const [newPhotoCat, setNewPhotoCat] = useState('hostel')
   const [newPhotoTitle, setNewPhotoTitle] = useState('')
   const [newPhotoCaption, setNewPhotoCaption] = useState('')
+  const [newHeroSlideLabel, setNewHeroSlideLabel] = useState('')
 
   // Cropper state
   const [cropData, setCropData] = useState(null)
@@ -133,7 +134,7 @@ export default function BoardingLandingEditorModal({ isOpen, onClose, onSaved, l
 
   if (!isOpen) return null
 
-  const startFileCrop = (file, targetField, label, aspect = 4 / 3) => {
+  const startFileCrop = (file, targetField, label, aspect = 4 / 3, replaceIndex = null) => {
     if (!file) return
     try {
       validateImageFile(file)
@@ -153,6 +154,7 @@ export default function BoardingLandingEditorModal({ isOpen, onClose, onSaved, l
         targetField,
         label,
         aspect,
+        replaceIndex,
       })
     }
     reader.readAsDataURL(file)
@@ -180,6 +182,33 @@ export default function BoardingLandingEditorModal({ isOpen, onClose, onSaved, l
         }))
         setNewPhotoTitle('')
         setNewPhotoCaption('')
+      } else if (cropData.targetField === 'replaceGalleryPhoto' && cropData.replaceIndex !== null) {
+        setDraft((p) => {
+          const list = [...(p.photos || [])]
+          if (list[cropData.replaceIndex]) {
+            list[cropData.replaceIndex] = { ...list[cropData.replaceIndex], url }
+          }
+          return { ...p, photos: list }
+        })
+      } else if (cropData.targetField === 'heroSlidePhoto') {
+        const entry = {
+          id: `bhero-${Date.now()}`,
+          url,
+          label: newHeroSlideLabel.trim(),
+        }
+        setDraft((p) => ({
+          ...p,
+          heroPhotos: [...(p.heroPhotos || []), entry],
+        }))
+        setNewHeroSlideLabel('')
+      } else if (cropData.targetField === 'replaceHeroPhoto' && cropData.replaceIndex !== null) {
+        setDraft((p) => {
+          const list = [...(p.heroPhotos || [])]
+          if (list[cropData.replaceIndex]) {
+            list[cropData.replaceIndex] = { ...list[cropData.replaceIndex], url }
+          }
+          return { ...p, heroPhotos: list }
+        })
       } else {
         setDraft((p) => ({
           ...p,
@@ -219,6 +248,31 @@ export default function BoardingLandingEditorModal({ isOpen, onClose, onSaved, l
     }))
   }
 
+  const updateHeroPhotoLabel = (idx, val) => {
+    setDraft((p) => {
+      const list = [...(p.heroPhotos || [])]
+      list[idx] = { ...list[idx], label: val }
+      return { ...p, heroPhotos: list }
+    })
+  }
+
+  const moveHeroPhoto = (idx, dir) => {
+    setDraft((p) => {
+      const list = [...(p.heroPhotos || [])]
+      const target = dir === 'up' ? idx - 1 : idx + 1
+      if (target < 0 || target >= list.length) return p
+      ;[list[idx], list[target]] = [list[target], list[idx]]
+      return { ...p, heroPhotos: list }
+    })
+  }
+
+  const removeHeroPhoto = (idx) => {
+    setDraft((p) => ({
+      ...p,
+      heroPhotos: (p.heroPhotos || []).filter((_, i) => i !== idx),
+    }))
+  }
+
   const handleSave = async () => {
     if (!draft) return
     setSaving(true)
@@ -250,21 +304,11 @@ export default function BoardingLandingEditorModal({ isOpen, onClose, onSaved, l
       >
         {/* Header */}
         <div className="boarding-settings-modal-header" style={{ gap: '10px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
             <Images size={19} color="#C08820" />
             <h3 id="bl-editor-title" style={{ margin: 0 }}>Boarding Hostel Landing Page & Photos</h3>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Link
-              to="/pet-boarding"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-secondary"
-              style={{ fontSize: '11.5px', padding: '5px 10px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-            >
-              <span>View Live Page</span>
-              <ExternalLink size={12} />
-            </Link>
             <button type="button" className="icon-btn" onClick={onClose} aria-label="Close modal">
               <X size={18} />
             </button>
@@ -272,16 +316,7 @@ export default function BoardingLandingEditorModal({ isOpen, onClose, onSaved, l
         </div>
 
         {/* Sub-Tabs */}
-        <div
-          style={{
-            display: 'flex',
-            gap: '6px',
-            padding: '10px 20px',
-            borderBottom: '1px solid var(--border)',
-            background: 'var(--surface)',
-            flexWrap: 'wrap',
-          }}
-        >
+        <div className="bl-editor-tabs">
           {[
             { id: 'photos', label: 'Hostel & Care Photos', icon: Camera },
             { id: 'hero-care', label: 'Hero, Dog & Cat Care', icon: PawPrint },
@@ -293,9 +328,12 @@ export default function BoardingLandingEditorModal({ isOpen, onClose, onSaved, l
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={(e) => {
+                  setActiveTab(tab.id)
+                  e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+                }}
                 className={`btn ${active ? 'btn-primary' : 'btn-secondary'}`}
-                style={{ fontSize: '12px', padding: '7px 12px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                style={{ fontSize: '11.5px', padding: '6px 11px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
               >
                 <Icon size={14} />
                 <span>{tab.label}</span>
@@ -410,31 +448,19 @@ export default function BoardingLandingEditorModal({ isOpen, onClose, onSaved, l
                         No custom photos uploaded yet. Upload hostel room, dog care, or cat care photos above — they appear instantly on the landing page.
                       </p>
                     ) : (
-                      <div style={{ display: 'grid', gap: '12px' }}>
+                      <div style={{ display: 'grid', gap: '12px', minWidth: 0 }}>
                         {draft.photos.map((photo, idx) => (
-                          <div
-                            key={photo.id || idx}
-                            style={{
-                              display: 'grid',
-                              gridTemplateColumns: '110px 1fr',
-                              gap: '12px',
-                              padding: '10px',
-                              borderRadius: '12px',
-                              border: '1px solid var(--border)',
-                              background: 'var(--surface)',
-                              alignItems: 'center',
-                            }}
-                          >
+                          <div key={photo.id || idx} className="bl-editor-photo-card">
                             <img
                               src={optimizeCloudinary(photo.url, 320)}
                               alt={photo.title || 'Photo'}
-                              style={{ width: '110px', height: '84px', objectFit: 'cover', borderRadius: '8px' }}
+                              className="bl-editor-photo-thumb"
                             />
-                            <div style={{ display: 'grid', gap: '6px' }}>
-                              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                            <div className="bl-editor-photo-fields">
+                              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', minWidth: 0 }}>
                                 <select
                                   className="input"
-                                  style={{ flex: '1 1 130px', fontSize: '12px', padding: '6px 8px' }}
+                                  style={{ flex: '1 1 120px', minWidth: 0, fontSize: '12px', padding: '6px 8px' }}
                                   value={photo.category}
                                   onChange={(e) => updatePhotoField(idx, 'category', e.target.value)}
                                 >
@@ -444,7 +470,7 @@ export default function BoardingLandingEditorModal({ isOpen, onClose, onSaved, l
                                 </select>
                                 <input
                                   className="input"
-                                  style={{ flex: '2 1 160px', fontSize: '12px', padding: '6px 8px' }}
+                                  style={{ flex: '2 1 140px', minWidth: 0, fontSize: '12px', padding: '6px 8px' }}
                                   placeholder="Photo title"
                                   value={photo.title}
                                   onChange={(e) => updatePhotoField(idx, 'title', e.target.value)}
@@ -457,7 +483,21 @@ export default function BoardingLandingEditorModal({ isOpen, onClose, onSaved, l
                                 value={photo.caption}
                                 onChange={(e) => updatePhotoField(idx, 'caption', e.target.value)}
                               />
-                              <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
+                              <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap', alignItems: 'center' }}>
+                                <label className="btn btn-secondary" style={{ padding: '4px 9px', fontSize: '11px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                  <Upload size={12} /> Change
+                                  <input
+                                    type="file"
+                                    accept={IMAGE_FILE_ACCEPT}
+                                    style={{ display: 'none' }}
+                                    onChange={(e) => {
+                                      if (e.target.files?.[0]) {
+                                        startFileCrop(e.target.files[0], 'replaceGalleryPhoto', 'Replace Boarding Photo', 4 / 3, idx)
+                                        e.target.value = ''
+                                      }
+                                    }}
+                                  />
+                                </label>
                                 <button
                                   type="button"
                                   className="btn btn-secondary"
@@ -562,6 +602,152 @@ export default function BoardingLandingEditorModal({ isOpen, onClose, onSaved, l
                             <Trash2 size={13} /> Use Default Banner
                           </button>
                         )}
+                      </div>
+
+                      {/* Additional Hero Slider Photos (separate from gallery below) */}
+                      <div style={{ borderTop: '1px solid var(--border)', paddingTop: '12px', marginTop: '4px', display: 'grid', gap: '8px' }}>
+                        <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text)' }}>
+                          Hero Slider Photos ({(draft.heroPhotos || []).length}) — Separate from gallery below
+                        </label>
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                          <input
+                            className="input"
+                            style={{ flex: '1 1 170px', minWidth: 0, fontSize: '12px', padding: '6px 10px' }}
+                            placeholder="Optional slide badge (e.g. Cozy Dog Suites)"
+                            value={newHeroSlideLabel}
+                            onChange={(e) => setNewHeroSlideLabel(e.target.value)}
+                          />
+                          <label className="btn btn-secondary" style={{ cursor: 'pointer', fontSize: '12px', whiteSpace: 'nowrap' }}>
+                            <Upload size={13} /> Add Hero Slide
+                            <input
+                              type="file"
+                              accept={IMAGE_FILE_ACCEPT}
+                              style={{ display: 'none' }}
+                              onChange={(e) => {
+                                if (e.target.files?.[0]) {
+                                  startFileCrop(e.target.files[0], 'heroSlidePhoto', 'Hero Slider Photo', 4 / 3.4)
+                                  e.target.value = ''
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+
+                        {(draft.heroPhotos || []).length > 0 && (
+                          <div style={{ display: 'grid', gap: '8px' }}>
+                            {draft.heroPhotos.map((hp, idx) => (
+                              <div key={hp.id || idx} className="bl-editor-photo-card">
+                                <img src={optimizeCloudinary(hp.url, 320)} alt={hp.label || `Hero slide ${idx + 1}`} className="bl-editor-photo-thumb" />
+                                <div className="bl-editor-photo-fields">
+                                  <input
+                                    className="input"
+                                    style={{ fontSize: '12px', padding: '5px 8px' }}
+                                    placeholder="Slide badge label (e.g. 24/7 Supervised · Narhe)"
+                                    value={hp.label || ''}
+                                    onChange={(e) => updateHeroPhotoLabel(idx, e.target.value)}
+                                  />
+                                  <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap', alignItems: 'center' }}>
+                                    <label className="btn btn-secondary" style={{ padding: '4px 9px', fontSize: '11px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                      <Upload size={12} /> Change
+                                      <input
+                                        type="file"
+                                        accept={IMAGE_FILE_ACCEPT}
+                                        style={{ display: 'none' }}
+                                        onChange={(e) => {
+                                          if (e.target.files?.[0]) {
+                                            startFileCrop(e.target.files[0], 'replaceHeroPhoto', 'Replace Hero Slide', 4 / 3.4, idx)
+                                            e.target.value = ''
+                                          }
+                                        }}
+                                      />
+                                    </label>
+                                    <button type="button" className="btn btn-secondary" style={{ padding: '4px 8px', fontSize: '11px' }} disabled={idx === 0} onClick={() => moveHeroPhoto(idx, 'up')}>
+                                      <ArrowUp size={13} />
+                                    </button>
+                                    <button type="button" className="btn btn-secondary" style={{ padding: '4px 8px', fontSize: '11px' }} disabled={idx === draft.heroPhotos.length - 1} onClick={() => moveHeroPhoto(idx, 'down')}>
+                                      <ArrowDown size={13} />
+                                    </button>
+                                    <button type="button" className="btn btn-ghost" style={{ padding: '4px 8px', fontSize: '11px', color: '#ef4444' }} onClick={() => removeHeroPhoto(idx)}>
+                                      <Trash2 size={13} /> Remove
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Hero Corner Dog & Cat Peek Photos */}
+                      <div style={{ borderTop: '1px solid var(--border)', paddingTop: '12px', marginTop: '4px', display: 'grid', gap: '10px' }}>
+                        <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text)' }}>
+                          Hero Corner Dog & Cat Peek Photos (Separate from Care Zones below)
+                        </label>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px' }}>
+                          <div style={{ padding: '10px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface)', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            {draft.heroDogPeekUrl ? (
+                              <img src={optimizeCloudinary(draft.heroDogPeekUrl, 160)} alt="Dog corner" style={{ width: '48px', height: '48px', borderRadius: '10px', objectFit: 'cover', flexShrink: 0 }} />
+                            ) : (
+                              <div style={{ width: '48px', height: '48px', borderRadius: '10px', background: 'var(--accent-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', flexShrink: 0 }}>🐶</div>
+                            )}
+                            <div style={{ display: 'grid', gap: '5px', minWidth: 0, flex: 1 }}>
+                              <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text)' }}>Dog Corner Photo</span>
+                              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                                <label className="btn btn-secondary" style={{ cursor: 'pointer', fontSize: '11px', padding: '4px 9px' }}>
+                                  <Upload size={11} /> {draft.heroDogPeekUrl ? 'Change' : 'Upload'}
+                                  <input
+                                    type="file"
+                                    accept={IMAGE_FILE_ACCEPT}
+                                    style={{ display: 'none' }}
+                                    onChange={(e) => {
+                                      if (e.target.files?.[0]) {
+                                        startFileCrop(e.target.files[0], 'heroDogPeekUrl', 'Hero Dog Peek Photo', 1)
+                                        e.target.value = ''
+                                      }
+                                    }}
+                                  />
+                                </label>
+                                {draft.heroDogPeekUrl && (
+                                  <button type="button" className="btn btn-ghost" style={{ color: '#ef4444', fontSize: '11px', padding: '4px 8px' }} onClick={() => setDraft((p) => ({ ...p, heroDogPeekUrl: '' }))}>
+                                    <Trash2 size={11} /> Reset
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div style={{ padding: '10px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface)', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            {draft.heroCatPeekUrl ? (
+                              <img src={optimizeCloudinary(draft.heroCatPeekUrl, 160)} alt="Cat corner" style={{ width: '48px', height: '48px', borderRadius: '10px', objectFit: 'cover', flexShrink: 0 }} />
+                            ) : (
+                              <div style={{ width: '48px', height: '48px', borderRadius: '10px', background: 'var(--accent-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', flexShrink: 0 }}>🐱</div>
+                            )}
+                            <div style={{ display: 'grid', gap: '5px', minWidth: 0, flex: 1 }}>
+                              <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text)' }}>Cat Corner Photo</span>
+                              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                                <label className="btn btn-secondary" style={{ cursor: 'pointer', fontSize: '11px', padding: '4px 9px' }}>
+                                  <Upload size={11} /> {draft.heroCatPeekUrl ? 'Change' : 'Upload'}
+                                  <input
+                                    type="file"
+                                    accept={IMAGE_FILE_ACCEPT}
+                                    style={{ display: 'none' }}
+                                    onChange={(e) => {
+                                      if (e.target.files?.[0]) {
+                                        startFileCrop(e.target.files[0], 'heroCatPeekUrl', 'Hero Cat Peek Photo', 1)
+                                        e.target.value = ''
+                                      }
+                                    }}
+                                  />
+                                </label>
+                                {draft.heroCatPeekUrl && (
+                                  <button type="button" className="btn btn-ghost" style={{ color: '#ef4444', fontSize: '11px', padding: '4px 8px' }} onClick={() => setDraft((p) => ({ ...p, heroCatPeekUrl: '' }))}>
+                                    <Trash2 size={11} /> Reset
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1221,6 +1407,84 @@ export default function BoardingLandingEditorModal({ isOpen, onClose, onSaved, l
           </div>
         </div>
       )}
+
+      <style>{`
+        .bl-editor-tabs {
+          display: flex;
+          gap: 6px;
+          padding: 10px 18px 8px;
+          border-bottom: 1px solid var(--border);
+          background: var(--surface);
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          overflow-y: hidden;
+          -webkit-overflow-scrolling: touch;
+          scroll-behavior: smooth;
+          scrollbar-width: thin;
+          scrollbar-color: rgba(192, 136, 32, 0.48) transparent;
+          flex-shrink: 0;
+        }
+        .bl-editor-tabs::-webkit-scrollbar {
+          height: 3px;
+        }
+        .bl-editor-tabs::-webkit-scrollbar-track {
+          background: transparent;
+        }
+        .bl-editor-tabs::-webkit-scrollbar-thumb {
+          background: rgba(192, 136, 32, 0.48);
+          border-radius: 999px;
+        }
+        .bl-editor-tabs .btn {
+          white-space: nowrap;
+          flex-shrink: 0;
+        }
+        .bl-editor-photo-card {
+          display: grid;
+          grid-template-columns: 100px minmax(0, 1fr);
+          gap: 10px;
+          padding: 10px;
+          border-radius: 12px;
+          border: 1px solid var(--border);
+          background: var(--surface);
+          align-items: center;
+          width: 100%;
+          max-width: 100%;
+          min-width: 0;
+          box-sizing: border-box;
+        }
+        .bl-editor-photo-thumb {
+          width: 100px;
+          height: 78px;
+          object-fit: cover;
+          border-radius: 8px;
+          display: block;
+        }
+        .bl-editor-photo-fields {
+          display: grid;
+          gap: 6px;
+          min-width: 0;
+          width: 100%;
+        }
+        .bl-editor-photo-fields .input {
+          width: 100%;
+          min-width: 0;
+          max-width: 100%;
+          box-sizing: border-box;
+        }
+        @media (max-width: 520px) {
+          .bl-editor-tabs {
+            padding: 8px 14px 7px;
+          }
+          .bl-editor-photo-card {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 8px;
+          }
+          .bl-editor-photo-thumb {
+            width: 100%;
+            height: 140px;
+          }
+        }
+      `}</style>
     </div>
   )
 }

@@ -178,7 +178,7 @@ export default function Navbar() {
     if (!el) return
 
     const updateHeight = () => {
-      if (!isScrolledRef.current) {
+      if (!isHomePage || !isScrolledRef.current) {
         const height = el.getBoundingClientRect().height
         if (height > 0) {
           fullNavbarHeightRef.current = Math.round(height)

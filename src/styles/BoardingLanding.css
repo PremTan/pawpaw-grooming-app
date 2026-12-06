@@ -5,7 +5,7 @@
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
-  padding-top: calc(var(--navbar-height, 84px) + 10px);
+  padding-top: calc(var(--navbar-height, 65px) + 6px);
   padding-bottom: 64px;
   overflow-x: hidden;
 }
@@ -13,14 +13,17 @@
 /* Scroll Progress Top Bar */
 .bl-scroll-bar {
   position: fixed;
-  top: var(--navbar-height, 84px);
+  top: var(--navbar-height, 65px);
   left: 0;
+  width: 100%;
   height: 3px;
   background: var(--gradient);
   z-index: 95;
   pointer-events: none;
   box-shadow: 0 0 10px rgba(212, 175, 55, 0.45);
-  transition: width 0.1s linear;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
 }
 
 /* Ambient kinetic glow */
@@ -104,7 +107,7 @@
   grid-template-columns: 1.08fr 0.92fr;
   gap: 44px;
   align-items: center;
-  padding: 18px 0 26px;
+  padding: 10px 0 24px;
 }
 
 .bl-hero-stagger {
@@ -126,17 +129,25 @@
 .bl-live-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 14px;
+  gap: 7px;
+  padding: 5px 12px;
   border-radius: 999px;
   background: var(--accent-bg);
   border: 1px solid var(--accent-border);
   color: var(--accent);
-  font-size: 11px;
+  font-size: clamp(9.2px, 2.5vw, 11px);
   font-weight: 800;
-  letter-spacing: 0.9px;
+  letter-spacing: clamp(0.3px, 0.15vw, 0.85px);
   text-transform: uppercase;
+  white-space: nowrap;
+  max-width: 100%;
+  box-sizing: border-box;
   margin-bottom: 14px;
+}
+
+.bl-live-pill > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .bl-pulse-dot {
@@ -146,6 +157,7 @@
   background: #16a34a;
   box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.6);
   animation: blPing 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+  flex-shrink: 0;
 }
 
 .bl-hero-h1 {
@@ -800,6 +812,90 @@
   overflow: hidden;
 }
 
+/* Boarding Gallery Cards (Clean image + text below, non-clickable) */
+.bl-gallery-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.bl-gallery-card {
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+  display: flex;
+  flex-direction: column;
+  cursor: default;
+  transition: transform 0.3s ease, border-color 0.25s ease, box-shadow 0.3s ease;
+}
+
+@media (hover: hover) {
+  .bl-gallery-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--accent-border);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.09);
+  }
+}
+
+.bl-gallery-card-media {
+  position: relative;
+  width: 100%;
+  background: var(--surface);
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+}
+
+.bl-gallery-card-media img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.bl-gallery-card-body {
+  padding: 14px 16px 16px;
+  display: grid;
+  gap: 5px;
+}
+
+.bl-gallery-card-cat {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(18, 12, 5, 0.74);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(253, 230, 138, 0.24);
+  color: #FDE68A;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.25px;
+  line-height: 1.2;
+}
+
+.bl-gallery-card-title {
+  margin: 2px 0 0;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.25;
+}
+
+.bl-gallery-card-caption {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.48;
+}
+
 /* ============================================================
    5. INTERACTIVE DOG VS CAT CARE STAGE
    ============================================================ */
@@ -909,6 +1005,19 @@
   background: rgba(18, 12, 5, 0.84);
   border-top: 1px solid rgba(253, 230, 138, 0.22);
   border-right: 1px solid rgba(253, 230, 138, 0.22);
+}
+
+.bl-care-price-tag--top-left {
+  top: 10px;
+  bottom: auto;
+  left: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  background: rgba(18, 12, 5, 0.8);
+  border: 1px solid rgba(253, 230, 138, 0.25);
 }
 
 .bl-care-copy h3 {
@@ -1601,7 +1710,7 @@
 
 @media (max-width: 640px) {
   .bl-page {
-    padding-top: calc(var(--navbar-height, 74px) + 6px);
+    padding-top: calc(var(--navbar-height, 65px) + 4px);
     padding-bottom: 84px;
   }
 

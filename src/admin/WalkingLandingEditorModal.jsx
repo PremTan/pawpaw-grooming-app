@@ -98,6 +98,7 @@ export default function WalkingLandingEditorModal({ isOpen, onClose, onSaved, li
   const [newPhotoCat, setNewPhotoCat] = useState('walks')
   const [newPhotoTitle, setNewPhotoTitle] = useState('')
   const [newPhotoCaption, setNewPhotoCaption] = useState('')
+  const [newHeroSlideLabel, setNewHeroSlideLabel] = useState('')
 
   const [cropData, setCropData] = useState(null)
   const [crop, setCrop] = useState({ x: 0, y: 0 })
@@ -131,7 +132,7 @@ export default function WalkingLandingEditorModal({ isOpen, onClose, onSaved, li
 
   if (!isOpen) return null
 
-  const startFileCrop = (file, targetField, label, aspect = 4 / 3) => {
+  const startFileCrop = (file, targetField, label, aspect = 4 / 3, replaceIndex = null) => {
     if (!file) return
     try {
       validateImageFile(file)
@@ -151,6 +152,7 @@ export default function WalkingLandingEditorModal({ isOpen, onClose, onSaved, li
         targetField,
         label,
         aspect,
+        replaceIndex,
       })
     }
     reader.readAsDataURL(file)
@@ -178,6 +180,33 @@ export default function WalkingLandingEditorModal({ isOpen, onClose, onSaved, li
         }))
         setNewPhotoTitle('')
         setNewPhotoCaption('')
+      } else if (cropData.targetField === 'replaceGalleryPhoto' && cropData.replaceIndex !== null) {
+        setDraft((p) => {
+          const list = [...(p.photos || [])]
+          if (list[cropData.replaceIndex]) {
+            list[cropData.replaceIndex] = { ...list[cropData.replaceIndex], url }
+          }
+          return { ...p, photos: list }
+        })
+      } else if (cropData.targetField === 'heroSlidePhoto') {
+        const entry = {
+          id: `whero-${Date.now()}`,
+          url,
+          label: newHeroSlideLabel.trim(),
+        }
+        setDraft((p) => ({
+          ...p,
+          heroPhotos: [...(p.heroPhotos || []), entry],
+        }))
+        setNewHeroSlideLabel('')
+      } else if (cropData.targetField === 'replaceHeroPhoto' && cropData.replaceIndex !== null) {
+        setDraft((p) => {
+          const list = [...(p.heroPhotos || [])]
+          if (list[cropData.replaceIndex]) {
+            list[cropData.replaceIndex] = { ...list[cropData.replaceIndex], url }
+          }
+          return { ...p, heroPhotos: list }
+        })
       } else {
         setDraft((p) => ({
           ...p,
@@ -214,6 +243,31 @@ export default function WalkingLandingEditorModal({ isOpen, onClose, onSaved, li
     setDraft((p) => ({
       ...p,
       photos: (p.photos || []).filter((_, i) => i !== idx),
+    }))
+  }
+
+  const updateHeroPhotoLabel = (idx, val) => {
+    setDraft((p) => {
+      const list = [...(p.heroPhotos || [])]
+      list[idx] = { ...list[idx], label: val }
+      return { ...p, heroPhotos: list }
+    })
+  }
+
+  const moveHeroPhoto = (idx, dir) => {
+    setDraft((p) => {
+      const list = [...(p.heroPhotos || [])]
+      const target = dir === 'up' ? idx - 1 : idx + 1
+      if (target < 0 || target >= list.length) return p
+      ;[list[idx], list[target]] = [list[target], list[idx]]
+      return { ...p, heroPhotos: list }
+    })
+  }
+
+  const removeHeroPhoto = (idx) => {
+    setDraft((p) => ({
+      ...p,
+      heroPhotos: (p.heroPhotos || []).filter((_, i) => i !== idx),
     }))
   }
 
@@ -276,9 +330,12 @@ export default function WalkingLandingEditorModal({ isOpen, onClose, onSaved, li
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={(e) => {
+                  setActiveTab(tab.id)
+                  e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+                }}
                 className={`btn ${active ? 'btn-primary' : 'btn-secondary'}`}
-                style={{ fontSize: '12px', padding: '7px 12px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                style={{ fontSize: '11.5px', padding: '6px 11px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
               >
                 <Icon size={14} />
                 <span>{tab.label}</span>
@@ -396,7 +453,21 @@ export default function WalkingLandingEditorModal({ isOpen, onClose, onSaved, li
                                 <input className="input" style={{ flex: '2 1 140px', minWidth: 0, fontSize: '12px', padding: '5px 8px' }} placeholder="Title" value={photo.title} onChange={(e) => updatePhotoField(idx, 'title', e.target.value)} />
                               </div>
                               <input className="input" style={{ fontSize: '12px', padding: '5px 8px' }} placeholder="Caption" value={photo.caption} onChange={(e) => updatePhotoField(idx, 'caption', e.target.value)} />
-                              <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                              <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap', alignItems: 'center' }}>
+                                <label className="btn btn-secondary" style={{ padding: '4px 9px', fontSize: '11px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                  <Upload size={12} /> Change
+                                  <input
+                                    type="file"
+                                    accept={IMAGE_FILE_ACCEPT}
+                                    style={{ display: 'none' }}
+                                    onChange={(e) => {
+                                      if (e.target.files?.[0]) {
+                                        startFileCrop(e.target.files[0], 'replaceGalleryPhoto', 'Replace Walking Photo', 4 / 3, idx)
+                                        e.target.value = ''
+                                      }
+                                    }}
+                                  />
+                                </label>
                                 <button type="button" className="btn btn-secondary" style={{ padding: '4px 8px', fontSize: '11px' }} disabled={idx === 0} onClick={() => movePhoto(idx, 'up')}>
                                   <ArrowUp size={13} />
                                 </button>
@@ -457,6 +528,79 @@ export default function WalkingLandingEditorModal({ isOpen, onClose, onSaved, li
                           <button type="button" className="btn btn-ghost" style={{ color: '#ef4444', fontSize: '12px' }} onClick={() => setDraft((p) => ({ ...p, heroImageUrl: '' }))}>
                             <Trash2 size={13} /> Reset
                           </button>
+                        )}
+                      </div>
+
+                      <div style={{ borderTop: '1px solid var(--border)', paddingTop: '12px', marginTop: '4px', display: 'grid', gap: '8px' }}>
+                        <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text)' }}>
+                          Hero Slider Photos ({(draft.heroPhotos || []).length}) — Separate from gallery below
+                        </label>
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                          <input
+                            className="input"
+                            style={{ flex: '1 1 170px', minWidth: 0, fontSize: '12px', padding: '6px 10px' }}
+                            placeholder="Optional slide badge (e.g. Morning Walk)"
+                            value={newHeroSlideLabel}
+                            onChange={(e) => setNewHeroSlideLabel(e.target.value)}
+                          />
+                          <label className="btn btn-secondary" style={{ cursor: 'pointer', fontSize: '12px', whiteSpace: 'nowrap' }}>
+                            <Upload size={13} /> Add Hero Slide
+                            <input
+                              type="file"
+                              accept={IMAGE_FILE_ACCEPT}
+                              style={{ display: 'none' }}
+                              onChange={(e) => {
+                                if (e.target.files?.[0]) {
+                                  startFileCrop(e.target.files[0], 'heroSlidePhoto', 'Hero Slider Photo', 4 / 3.2)
+                                  e.target.value = ''
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+
+                        {(draft.heroPhotos || []).length > 0 && (
+                          <div style={{ display: 'grid', gap: '8px' }}>
+                            {draft.heroPhotos.map((hp, idx) => (
+                              <div key={hp.id || idx} className="wl-photo-card">
+                                <img src={optimizeCloudinary(hp.url, 320)} alt={hp.label || `Hero slide ${idx + 1}`} className="wl-photo-thumb" />
+                                <div className="wl-photo-fields">
+                                  <input
+                                    className="input"
+                                    style={{ fontSize: '12px', padding: '5px 8px' }}
+                                    placeholder="Slide badge label (e.g. GPS-Tracked Walks)"
+                                    value={hp.label || ''}
+                                    onChange={(e) => updateHeroPhotoLabel(idx, e.target.value)}
+                                  />
+                                  <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap', alignItems: 'center' }}>
+                                    <label className="btn btn-secondary" style={{ padding: '4px 9px', fontSize: '11px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                      <Upload size={12} /> Change
+                                      <input
+                                        type="file"
+                                        accept={IMAGE_FILE_ACCEPT}
+                                        style={{ display: 'none' }}
+                                        onChange={(e) => {
+                                          if (e.target.files?.[0]) {
+                                            startFileCrop(e.target.files[0], 'replaceHeroPhoto', 'Replace Hero Slide', 4 / 3.2, idx)
+                                            e.target.value = ''
+                                          }
+                                        }}
+                                      />
+                                    </label>
+                                    <button type="button" className="btn btn-secondary" style={{ padding: '4px 8px', fontSize: '11px' }} disabled={idx === 0} onClick={() => moveHeroPhoto(idx, 'up')}>
+                                      <ArrowUp size={13} />
+                                    </button>
+                                    <button type="button" className="btn btn-secondary" style={{ padding: '4px 8px', fontSize: '11px' }} disabled={idx === draft.heroPhotos.length - 1} onClick={() => moveHeroPhoto(idx, 'down')}>
+                                      <ArrowDown size={13} />
+                                    </button>
+                                    <button type="button" className="btn btn-ghost" style={{ padding: '4px 8px', fontSize: '11px', color: '#ef4444' }} onClick={() => removeHeroPhoto(idx)}>
+                                      <Trash2 size={13} /> Remove
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
                         )}
                       </div>
                     </div>
@@ -802,10 +946,30 @@ export default function WalkingLandingEditorModal({ isOpen, onClose, onSaved, li
         .wl-modal-tabs {
           display: flex;
           gap: 6px;
-          padding: 10px 18px;
+          padding: 10px 18px 8px;
           border-bottom: 1px solid var(--border);
           background: var(--surface);
-          flex-wrap: wrap;
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          overflow-y: hidden;
+          -webkit-overflow-scrolling: touch;
+          scroll-behavior: smooth;
+          scrollbar-width: thin;
+          scrollbar-color: rgba(192, 136, 32, 0.48) transparent;
+          flex-shrink: 0;
+        }
+        .wl-modal-tabs::-webkit-scrollbar {
+          height: 3px;
+        }
+        .wl-modal-tabs::-webkit-scrollbar-track {
+          background: transparent;
+        }
+        .wl-modal-tabs::-webkit-scrollbar-thumb {
+          background: rgba(192, 136, 32, 0.48);
+          border-radius: 999px;
+        }
+        .wl-modal-tabs .btn {
+          white-space: nowrap;
           flex-shrink: 0;
         }
         .wl-modal-body {

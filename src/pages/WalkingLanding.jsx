@@ -111,7 +111,8 @@ export default function WalkingLanding() {
   const [liveRating, setLiveRating] = useState('')
   const [contactPhone, setContactPhone] = useState('')
 
-  const [scrollPct, setScrollPct] = useState(0)
+  const pageRef = useRef(null)
+  const scrollBarRef = useRef(null)
   const [heroSlideIdx, setHeroSlideIdx] = useState(0)
   const [statsTriggered, setStatsTriggered] = useState(false)
   const statsRef = useRef(null)
@@ -187,13 +188,48 @@ export default function WalkingLanding() {
   }, [])
 
   useEffect(() => {
-    const onScroll = () => {
+    let rafId = 0
+
+    const applyProgress = () => {
+      rafId = 0
+      const bar = scrollBarRef.current
+      if (!bar) return
       const doc = document.documentElement
       const max = doc.scrollHeight - window.innerHeight
-      setScrollPct(max > 0 ? Math.min(100, Math.round((window.scrollY / max) * 100)) : 0)
+      const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0
+      bar.style.transform = `scaleX(${ratio})`
     }
+
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(applyProgress)
+    }
+
+    const navEl = document.querySelector('nav.navbar')
+    const syncNavOffset = () => {
+      if (!navEl) return
+      const bottom = Math.round(navEl.getBoundingClientRect().height)
+      if (bottom > 0) {
+        if (scrollBarRef.current) scrollBarRef.current.style.top = `${bottom}px`
+        if (pageRef.current) pageRef.current.style.paddingTop = `${bottom + 6}px`
+      }
+    }
+
+    applyProgress()
+    syncNavOffset()
+
     window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
+    window.addEventListener('resize', syncNavOffset)
+    window.addEventListener('resize', onScroll, { passive: true })
+    const ro = navEl && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncNavOffset) : null
+    if (ro && navEl) ro.observe(navEl)
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', syncNavOffset)
+      window.removeEventListener('resize', onScroll)
+      if (ro) ro.disconnect()
+    }
   }, [])
 
   useEffect(() => {
@@ -254,17 +290,19 @@ export default function WalkingLanding() {
     : heroImage
 
   const heroSlides = useMemo(() => {
-    const slides = [
-      { url: heroImage, label: 'GPS-Tracked Walks · Pune' },
-      ...(Array.isArray(landing.photos)
-        ? landing.photos.slice(0, 3).map(p => ({
+    const extraHeroSlides = Array.isArray(landing.heroPhotos)
+      ? landing.heroPhotos
+          .filter(p => p && p.url)
+          .map(p => ({
             url: optimizeCloudinary(p.url, 1000),
-            label: p.title || CATEGORY_LABELS[p.category] || 'Walk Moments',
+            label: p.label || 'GPS-Tracked Walks · Pune',
           }))
-        : []),
-    ]
-    return slides.filter(s => s.url)
-  }, [heroImage, landing.photos])
+      : []
+    return [
+      { url: heroImage, label: 'GPS-Tracked Walks · Pune' },
+      ...extraHeroSlides,
+    ].filter(s => s.url)
+  }, [heroImage, landing.heroPhotos])
 
   useEffect(() => {
     if (heroSlides.length <= 1) return
@@ -400,8 +438,8 @@ export default function WalkingLanding() {
   const routineProgressPct = Math.round(((activeRoutineIdx + 1) / routineCount) * 100)
 
   return (
-    <div className="bl-page">
-      <div className="bl-scroll-bar" style={{ width: `${scrollPct}%` }} aria-hidden="true" />
+    <div ref={pageRef} className="bl-page">
+      <div ref={scrollBarRef} className="bl-scroll-bar" aria-hidden="true" />
 
       <div className="bl-glow-canvas" aria-hidden="true">
         <div className="bl-orb bl-orb-1" />
@@ -663,19 +701,13 @@ export default function WalkingLanding() {
             </div>
           </div>
 
-          <div className="bl-mosaic-grid">
-            {filteredPhotos.map((photo, idx) => {
-              const tileClass = idx === 0 && filteredPhotos.length >= 3
-                ? 'is-featured'
-                : filteredPhotos.length === 2
-                ? 'is-wide'
-                : ''
-              return (
-                <article
-                  key={photo.id || idx}
-                  className={`bl-mosaic-tile ${tileClass} bl-reveal bl-stagger-${(idx % 4) + 1}`}
-                  onClick={() => setLightboxIndex(idx)}
-                >
+          <div className="bl-gallery-cards-grid">
+            {filteredPhotos.map((photo, idx) => (
+              <article
+                key={photo.id || idx}
+                className={`bl-gallery-card bl-reveal bl-stagger-${(idx % 4) + 1}`}
+              >
+                <div className="bl-gallery-card-media">
                   <img
                     src={optimizeCloudinary(photo.url, 900)}
                     alt={photo.title || 'Paw Paw Dog Walking'}
@@ -685,21 +717,18 @@ export default function WalkingLanding() {
                       e.currentTarget.src = petWalkingHero
                     }}
                   />
-                  <span className="bl-mosaic-cat">
+                  <span className="bl-gallery-card-cat">
                     {CATEGORY_LABELS[photo.category] || 'Walks'}
                   </span>
-                  <span className="bl-mosaic-zoom" aria-hidden="true">
-                    <ZoomIn size={14} />
-                  </span>
-                  {(photo.title || photo.caption) && (
-                    <div className="bl-mosaic-overlay">
-                      {photo.title && <h3 className="bl-mosaic-title">{photo.title}</h3>}
-                      {photo.caption && <p className="bl-mosaic-caption">{photo.caption}</p>}
-                    </div>
-                  )}
-                </article>
-              )
-            })}
+                </div>
+                {(photo.title || photo.caption) && (
+                  <div className="bl-gallery-card-body">
+                    {photo.title && <h3 className="bl-gallery-card-title">{photo.title}</h3>}
+                    {photo.caption && <p className="bl-gallery-card-caption">{photo.caption}</p>}
+                  </div>
+                )}
+              </article>
+            ))}
           </div>
         </section>
 
@@ -1108,65 +1137,6 @@ export default function WalkingLanding() {
           </div>
         </section>
       </div>
-
-      {/* FULLSCREEN PHOTO LIGHTBOX */}
-      {lightboxIndex !== null && filteredPhotos[lightboxIndex] && (
-        <div className="bl-lightbox" onClick={() => setLightboxIndex(null)}>
-          <div className="bl-lightbox-card" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              className="bl-lightbox-close"
-              onClick={() => setLightboxIndex(null)}
-              aria-label="Close photo"
-            >
-              <X size={18} />
-            </button>
-
-            {filteredPhotos.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  className="bl-lightbox-nav prev"
-                  onClick={() => setLightboxIndex((lightboxIndex - 1 + filteredPhotos.length) % filteredPhotos.length)}
-                  aria-label="Previous photo"
-                >
-                  <ChevronLeft size={20} />
-                </button>
-                <button
-                  type="button"
-                  className="bl-lightbox-nav next"
-                  onClick={() => setLightboxIndex((lightboxIndex + 1) % filteredPhotos.length)}
-                  aria-label="Next photo"
-                >
-                  <ChevronRight size={20} />
-                </button>
-              </>
-            )}
-
-            <img
-              src={optimizeCloudinary(filteredPhotos[lightboxIndex].url, 1400)}
-              alt={filteredPhotos[lightboxIndex].title || 'Walking gallery preview'}
-              className="bl-lightbox-img"
-            />
-
-            <div className="bl-lightbox-footer">
-              <div>
-                <div style={{ fontWeight: 700, fontSize: '14.5px', color: 'var(--text)' }}>
-                  {filteredPhotos[lightboxIndex].title || 'Paw Paw Dog Walking'}
-                </div>
-                {filteredPhotos[lightboxIndex].caption && (
-                  <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '2px' }}>
-                    {filteredPhotos[lightboxIndex].caption}
-                  </div>
-                )}
-              </div>
-              <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--accent)', whiteSpace: 'nowrap' }}>
-                {lightboxIndex + 1} / {filteredPhotos.length}
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
