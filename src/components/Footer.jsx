@@ -16,6 +16,8 @@ const SOCIAL_ICON_MAP = {
 
 const QUICK_LINKS = [
   { to: '/services', label: 'Our Services' },
+  { to: '/pet-boarding', label: 'Pet Boarding Hostel' },
+  { to: '/pet-walking', label: 'Daily Dog Walking' },
   { to: '/book', label: 'Book Appointment' },
   { to: '/reviews', label: 'Reviews' },
   { to: '/gallery', label: 'Gallery' },
@@ -84,6 +86,8 @@ export default function Footer() {
           <p>(c) {new Date().getFullYear()} {contactInfo.shopName || 'Paw Paw Pet Grooming'}. All rights reserved.</p>
           <div>
             <Link to="/services">Services</Link>
+            <Link to="/pet-boarding">Pet Boarding</Link>
+            <Link to="/pet-walking">Pet Walking</Link>
             <Link to="/reviews">Reviews</Link>
             <Link to="/gallery">Gallery</Link>
           </div>

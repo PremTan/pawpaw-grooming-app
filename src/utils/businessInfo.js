@@ -7,6 +7,7 @@ export const EMPTY_CONTACT_INFO = {
   shopName: '',
   logoUrl: '',
   googleReviewUrl: '',
+  googleMapsUrl: '',
   ctaPetImageUrl: '',
   followPetImageUrl: '',
 }

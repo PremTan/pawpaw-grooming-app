@@ -13,6 +13,8 @@ import { lazyWithRetry } from './utils/lazyWithRetry'
 // Pages
 import Home        from './pages/Home'
 import Services    from './pages/Services'
+import BoardingLanding from './pages/BoardingLanding'
+import WalkingLanding  from './pages/WalkingLanding'
 import Book        from './pages/Book'
 import BookBoarding from './pages/BookBoarding'
 import BookWalking  from './pages/BookWalking'
@@ -47,6 +49,7 @@ const AdminHeroImages = lazyWithRetry(() => import('./admin/AdminHeroImages'), '
 const AdminServices = lazyWithRetry(() => import('./admin/AdminServices'), 'AdminServices')
 const AdminContactInfo = lazyWithRetry(() => import('./admin/AdminContactInfo'), 'AdminContactInfo')
 const AdminFooter = lazyWithRetry(() => import('./admin/AdminFooter'), 'AdminFooter')
+const AdminHomeFaqs = lazyWithRetry(() => import('./admin/AdminHomeFaqs'), 'AdminHomeFaqs')
 const AdminBookingSettings = lazyWithRetry(() => import('./admin/AdminBookingSettings'), 'AdminBookingSettings')
 const AdminCommonSettings = lazyWithRetry(() => import('./admin/AdminCommonSettings'), 'AdminCommonSettings')
 const AdminSuperCoins = lazyWithRetry(() => import('./admin/AdminSuperCoins'), 'AdminSuperCoins')
@@ -161,6 +164,7 @@ export default function App() {
         <Route path="hero-images" element={<AdminHeroImages />} />
         <Route path="contact-info" element={<AdminContactInfo />} />
         <Route path="footer" element={<AdminFooter />} />
+        <Route path="faqs" element={<AdminHomeFaqs />} />
         <Route path="booking-settings" element={<AdminBookingSettings />} />
         <Route path="common-settings" element={<AdminCommonSettings />} />
         <Route path="supercoins" element={<AdminSuperCoins />} />
@@ -181,6 +185,8 @@ export default function App() {
         <Route path="reviews" element={<Reviews />} />
         <Route path="team" element={<Team />} />
         <Route path="gallery" element={<Gallery />} />
+        <Route path="pet-boarding" element={<BoardingLanding />} />
+        <Route path="pet-walking" element={<WalkingLanding />} />
         <Route path="login" element={<Login />} />
         <Route path="book" element={<ProtectedRoute><Book /></ProtectedRoute>} />
         <Route path="boarding" element={<ProtectedRoute><BookBoarding /></ProtectedRoute>} />

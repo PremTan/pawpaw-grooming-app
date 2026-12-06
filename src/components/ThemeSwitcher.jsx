@@ -1,72 +1,92 @@
 // src/components/ThemeSwitcher.jsx
-import { useState, useRef, useEffect } from 'react'
-import { useTheme, THEMES } from '../context/ThemeContext'
-import { Palette } from 'lucide-react'
+import { useTheme } from '../context/ThemeContext'
+import { Moon, Sun } from 'lucide-react'
 
 export default function ThemeSwitcher() {
-  const { themeId, setThemeId, theme } = useTheme()
-  const [open, setOpen] = useState(false)
-  const ref = useRef(null)
+  const { themeId, setThemeId } = useTheme()
+  const isDark = themeId === 'dark'
 
-  useEffect(() => {
-    const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [])
-
-  const THEME_COLORS = {
-    dark:   '#D4AF37',
-    light:  '#B8860B',
-    purple: '#a78bfa',
-    ocean:  '#64ffda',
-    rose:   '#f48fb1',
+  const toggleTheme = () => {
+    setThemeId(isDark ? 'light' : 'dark')
   }
 
   return (
-    <div className="relative" ref={ref}>
-      <button
-        onClick={() => setOpen(!open)}
-        className="w-9 h-9 rounded-xl flex items-center justify-center transition-all hover:scale-105"
-        style={{ background: 'var(--accent-bg)', border: '1px solid var(--accent-border)', color: 'var(--accent)' }}
-        title="Switch theme"
-      >
-        <Palette size={16} />
-      </button>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={isDark}
+      aria-label={isDark ? 'Switch to Light theme' : 'Switch to Dark theme'}
+      title={isDark ? 'Night mode (click for Day mode)' : 'Day mode (click for Night mode)'}
+      onClick={toggleTheme}
+      style={{
+        position: 'relative',
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        width: '64px',
+        height: '34px',
+        padding: '4px',
+        borderRadius: '999px',
+        background: 'var(--accent-bg)',
+        border: '1px solid var(--accent-border)',
+        cursor: 'pointer',
+        flexShrink: 0,
+        transition: 'background 0.25s ease, border-color 0.25s ease',
+        WebkitTapHighlightColor: 'transparent',
+      }}
+    >
+      {/* Sliding active thumb */}
+      <span
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          top: '3px',
+          left: '3px',
+          width: '26px',
+          height: '26px',
+          borderRadius: '50%',
+          background: 'var(--gradient)',
+          boxShadow: '0 2px 8px rgba(184, 134, 11, 0.35)',
+          transform: isDark ? 'translateX(30px)' : 'translateX(0)',
+          transition: 'transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+        }}
+      />
 
-      {open && (
-        <div
-          className="absolute right-0 mt-2 p-3 rounded-2xl shadow-2xl z-50 min-w-[200px]"
-          style={{ background: 'var(--card)', border: '1px solid var(--border)' }}
-        >
-          <p style={{ color: 'var(--muted)', fontSize: '10px', fontWeight: 700, letterSpacing: '1.5px', textTransform: 'uppercase', marginBottom: '10px' }}>
-            Choose Theme
-          </p>
-          <div className="space-y-1">
-            {Object.values(THEMES).map(t => (
-              <button
-                key={t.id}
-                onClick={() => { setThemeId(t.id); setOpen(false) }}
-                className="w-full flex items-center gap-3 px-3 py-2 rounded-xl transition-all text-left"
-                style={{
-                  background: themeId === t.id ? 'var(--accent-bg)' : 'transparent',
-                  border: `1px solid ${themeId === t.id ? 'var(--accent-border)' : 'transparent'}`,
-                }}
-              >
-                <div
-                  className="w-5 h-5 rounded-full shrink-0"
-                  style={{ background: THEME_COLORS[t.id] }}
-                />
-                <span style={{ fontSize: '13px', color: themeId === t.id ? 'var(--accent)' : 'var(--text)', fontWeight: themeId === t.id ? 600 : 400 }}>
-                  {t.emoji} {t.name}
-                </span>
-                {themeId === t.id && (
-                  <span style={{ marginLeft: 'auto', color: 'var(--accent)', fontSize: '11px' }}>✓</span>
-                )}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
+      {/* Day / Light icon */}
+      <span
+        style={{
+          position: 'relative',
+          zIndex: 1,
+          width: '24px',
+          height: '24px',
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: !isDark ? '#fff' : 'var(--muted)',
+          transition: 'color 0.22s ease, transform 0.25s ease',
+          transform: !isDark ? 'scale(1)' : 'scale(0.88)',
+        }}
+      >
+        <Sun size={14} strokeWidth={2.3} />
+      </span>
+
+      {/* Night / Dark icon */}
+      <span
+        style={{
+          position: 'relative',
+          zIndex: 1,
+          width: '24px',
+          height: '24px',
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: isDark ? '#111111' : 'var(--muted)',
+          transition: 'color 0.22s ease, transform 0.25s ease',
+          transform: isDark ? 'scale(1)' : 'scale(0.88)',
+        }}
+      >
+        <Moon size={14} strokeWidth={2.3} />
+      </span>
+    </button>
   )
 }

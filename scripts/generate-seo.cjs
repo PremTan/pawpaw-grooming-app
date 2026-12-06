@@ -60,6 +60,8 @@ Sitemap: ${appUrl}/sitemap.xml
   const routes = [
     { path: '/', priority: '1.0', changefreq: 'daily' },
     { path: '/services', priority: '0.9', changefreq: 'weekly' },
+    { path: '/pet-boarding', priority: '0.95', changefreq: 'weekly' },
+    { path: '/pet-walking', priority: '0.95', changefreq: 'weekly' },
     { path: '/book', priority: '0.9', changefreq: 'weekly' },
     { path: '/book-walking', priority: '0.9', changefreq: 'weekly' },
     { path: '/book-boarding', priority: '0.9', changefreq: 'weekly' },
