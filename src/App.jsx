@@ -13,6 +13,8 @@ import { lazyWithRetry } from './utils/lazyWithRetry'
 // Pages
 import Home        from './pages/Home'
 import Services    from './pages/Services'
+import BoardingLanding from './pages/BoardingLanding'
+import WalkingLanding  from './pages/WalkingLanding'
 import Book        from './pages/Book'
 import BookBoarding from './pages/BookBoarding'
 import BookWalking  from './pages/BookWalking'
@@ -22,8 +24,6 @@ import Profile     from './pages/Profile'
 import Reviews     from './pages/Reviews'
 import Login       from './pages/Login'
 // Lazy-loaded secondary pages
-const BoardingLanding = lazy(() => import('./pages/BoardingLanding'))
-const WalkingLanding = lazy(() => import('./pages/WalkingLanding'))
 const Gallery = lazy(() => import('./pages/Gallery'))
 const Team = lazy(() => import('./pages/Team'))
 const ServiceDetail = lazy(() => import('./pages/ServiceDetail'))

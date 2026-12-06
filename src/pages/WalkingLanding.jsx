@@ -758,7 +758,7 @@ export default function WalkingLanding() {
                       e.currentTarget.src = petWalkingHero
                     }}
                   />
-                  <span className="bl-care-price-tag">Live GPS Route & Timer</span>
+                  <span className="bl-care-price-tag bl-care-price-tag--compact">Live GPS Route & Timer</span>
                 </div>
                 <div className="bl-care-copy">
                   <h3>{landing.gpsFeatureTitle}</h3>
@@ -786,7 +786,7 @@ export default function WalkingLanding() {
                       e.currentTarget.src = petWalkingHero
                     }}
                   />
-                  <span className="bl-care-price-tag">Potty & Photo Reports</span>
+                  <span className="bl-care-price-tag bl-care-price-tag--compact">Potty & Photo Reports</span>
                 </div>
                 <div className="bl-care-copy">
                   <h3>{landing.reportFeatureTitle}</h3>
@@ -814,7 +814,7 @@ export default function WalkingLanding() {
                       e.currentTarget.src = petWalkingHero
                     }}
                   />
-                  <span className="bl-care-price-tag">Weekly & Monthly Savings</span>
+                  <span className="bl-care-price-tag bl-care-price-tag--compact">Weekly & Monthly Savings</span>
                 </div>
                 <div className="bl-care-copy">
                   <h3>{landing.packsFeatureTitle}</h3>

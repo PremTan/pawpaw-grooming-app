@@ -151,10 +151,10 @@ export default function AdminLayout() {
             </div>
           </div>
           <div className="admin-topbar-actions">
+            <ThemeSwitcher />
             <Link to={homeTarget} className="admin-home-btn" title={homeTitle} aria-label={homeTitle}>
               <Home size={16} />
             </Link>
-            <ThemeSwitcher />
             <NotificationBell />
           </div>
         </div>

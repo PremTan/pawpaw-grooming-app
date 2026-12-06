@@ -257,16 +257,6 @@ export default function WalkingLandingEditorModal({ isOpen, onClose, onSaved, li
             </h3>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Link
-              to="/pet-walking"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-secondary"
-              style={{ fontSize: '11.5px', padding: '5px 10px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-            >
-              <span>View Live Page</span>
-              <ExternalLink size={12} />
-            </Link>
             <button type="button" className="icon-btn" onClick={onClose} aria-label="Close modal">
               <X size={18} />
             </button>
@@ -392,21 +382,21 @@ export default function WalkingLandingEditorModal({ isOpen, onClose, onSaved, li
                         No custom photos uploaded yet. Upload walk moments, happy dogs, or handler photos above.
                       </p>
                     ) : (
-                      <div style={{ display: 'grid', gap: '10px' }}>
+                      <div style={{ display: 'grid', gap: '10px', minWidth: 0 }}>
                         {draft.photos.map((photo, idx) => (
-                          <div key={photo.id || idx} style={{ display: 'grid', gridTemplateColumns: '100px 1fr', gap: '10px', padding: '8px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface)', alignItems: 'center' }}>
-                            <img src={optimizeCloudinary(photo.url, 320)} alt={photo.title || 'Photo'} style={{ width: '100px', height: '76px', objectFit: 'cover', borderRadius: '8px' }} />
-                            <div style={{ display: 'grid', gap: '6px' }}>
-                              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                                <select className="input" style={{ flex: '1 1 120px', fontSize: '12px', padding: '5px 8px' }} value={photo.category} onChange={(e) => updatePhotoField(idx, 'category', e.target.value)}>
+                          <div key={photo.id || idx} className="wl-photo-card">
+                            <img src={optimizeCloudinary(photo.url, 320)} alt={photo.title || 'Photo'} className="wl-photo-thumb" />
+                            <div className="wl-photo-fields">
+                              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', minWidth: 0 }}>
+                                <select className="input" style={{ flex: '1 1 120px', minWidth: 0, fontSize: '12px', padding: '5px 8px' }} value={photo.category} onChange={(e) => updatePhotoField(idx, 'category', e.target.value)}>
                                   {PHOTO_CATEGORIES.map((c) => (
                                     <option key={c.id} value={c.id}>{c.label}</option>
                                   ))}
                                 </select>
-                                <input className="input" style={{ flex: '2 1 150px', fontSize: '12px', padding: '5px 8px' }} placeholder="Title" value={photo.title} onChange={(e) => updatePhotoField(idx, 'title', e.target.value)} />
+                                <input className="input" style={{ flex: '2 1 140px', minWidth: 0, fontSize: '12px', padding: '5px 8px' }} placeholder="Title" value={photo.title} onChange={(e) => updatePhotoField(idx, 'title', e.target.value)} />
                               </div>
                               <input className="input" style={{ fontSize: '12px', padding: '5px 8px' }} placeholder="Caption" value={photo.caption} onChange={(e) => updatePhotoField(idx, 'caption', e.target.value)} />
-                              <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
+                              <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
                                 <button type="button" className="btn btn-secondary" style={{ padding: '4px 8px', fontSize: '11px' }} disabled={idx === 0} onClick={() => movePhoto(idx, 'up')}>
                                   <ArrowUp size={13} />
                                 </button>
@@ -821,16 +811,80 @@ export default function WalkingLandingEditorModal({ isOpen, onClose, onSaved, li
         .wl-modal-body {
           flex: 1 1 auto;
           overflow-y: auto;
+          overflow-x: hidden;
           padding: 16px 18px;
           display: flex;
           flex-direction: column;
           gap: 14px;
+          box-sizing: border-box;
         }
         .wl-sec-box {
           padding: 14px;
           border-radius: 14px;
           border: 1px solid var(--border);
           background: var(--card);
+          min-width: 0;
+          max-width: 100%;
+          box-sizing: border-box;
+          overflow: hidden;
+        }
+        .wl-photo-card {
+          display: grid;
+          grid-template-columns: 96px minmax(0, 1fr);
+          gap: 10px;
+          padding: 10px;
+          border-radius: 12px;
+          border: 1px solid var(--border);
+          background: var(--surface);
+          align-items: center;
+          width: 100%;
+          max-width: 100%;
+          min-width: 0;
+          box-sizing: border-box;
+        }
+        .wl-photo-thumb {
+          width: 96px;
+          height: 76px;
+          object-fit: cover;
+          border-radius: 8px;
+          display: block;
+        }
+        .wl-photo-fields {
+          display: grid;
+          gap: 6px;
+          min-width: 0;
+          width: 100%;
+        }
+        .wl-photo-fields .input {
+          width: 100%;
+          min-width: 0;
+          max-width: 100%;
+          box-sizing: border-box;
+        }
+        @media (max-width: 520px) {
+          .wl-modal-overlay {
+            padding: 10px;
+          }
+          .wl-modal-header {
+            padding: 12px 14px;
+          }
+          .wl-modal-tabs {
+            padding: 8px 14px;
+          }
+          .wl-modal-body {
+            padding: 12px 14px;
+          }
+          .wl-sec-box {
+            padding: 12px;
+          }
+          .wl-photo-card {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 8px;
+          }
+          .wl-photo-thumb {
+            width: 100%;
+            height: 140px;
+          }
         }
         .wl-sec-label {
           display: block;
