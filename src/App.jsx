@@ -49,6 +49,7 @@ const AdminHeroImages = lazyWithRetry(() => import('./admin/AdminHeroImages'), '
 const AdminServices = lazyWithRetry(() => import('./admin/AdminServices'), 'AdminServices')
 const AdminContactInfo = lazyWithRetry(() => import('./admin/AdminContactInfo'), 'AdminContactInfo')
 const AdminFooter = lazyWithRetry(() => import('./admin/AdminFooter'), 'AdminFooter')
+const AdminHomeFaqs = lazyWithRetry(() => import('./admin/AdminHomeFaqs'), 'AdminHomeFaqs')
 const AdminBookingSettings = lazyWithRetry(() => import('./admin/AdminBookingSettings'), 'AdminBookingSettings')
 const AdminCommonSettings = lazyWithRetry(() => import('./admin/AdminCommonSettings'), 'AdminCommonSettings')
 const AdminSuperCoins = lazyWithRetry(() => import('./admin/AdminSuperCoins'), 'AdminSuperCoins')
@@ -163,6 +164,7 @@ export default function App() {
         <Route path="hero-images" element={<AdminHeroImages />} />
         <Route path="contact-info" element={<AdminContactInfo />} />
         <Route path="footer" element={<AdminFooter />} />
+        <Route path="faqs" element={<AdminHomeFaqs />} />
         <Route path="booking-settings" element={<AdminBookingSettings />} />
         <Route path="common-settings" element={<AdminCommonSettings />} />
         <Route path="supercoins" element={<AdminSuperCoins />} />

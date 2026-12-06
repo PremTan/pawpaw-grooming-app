@@ -8,6 +8,7 @@ import BrandLogo from '../components/BrandLogo'
 import Toast from '../components/Toast'
 import { buildServiceCatalog } from '../utils/serviceCatalog'
 import { DEFAULT_FEATURES, normalizeFeature } from '../utils/siteContent'
+import { DEFAULT_HOME_FAQS_DATA, fetchHomeFaqs, getCachedHomeFaqs } from '../utils/homeFaqs'
 import { countOpenDays, fetchBookingSettings, getAvailabilityForDate, getCachedBookingSettings } from '../utils/bookingSettings'
 import { fetchBoardingSettings, getCachedBoardingSettings } from '../utils/boardingSettings'
 import { fetchWalkingSettings, getCachedWalkingSettings } from '../utils/walkingSettings'
@@ -22,7 +23,7 @@ import boardingDogAvatar from '../assets/boarding-dog-avatar.png'
 import boardingCatAvatar from '../assets/boarding-cat-avatar.png'
 import petWalkingHero from '../assets/pet-walking-hero.jpg'
 import petGroomingCroppedHero from '../assets/pet-grooming-cropped-hero.jpg'
-import { Calendar, MapPin, Phone, ChevronRight, ChevronDown, ChevronUp, Award, Clock, Shield, Star, ChevronLeft, ArrowRight, Images, X, Package, Scissors, Heart, ExternalLink, Home as HomeIcon, Store, Crown, BadgeCheck, Sparkles, PawPrint, Navigation, Instagram, Facebook, Youtube, Twitter, Linkedin, MessageCircle, Utensils, Footprints, Hotel, Users, Coins, History, ArrowDownLeft, ArrowUpRight } from 'lucide-react'
+import { Calendar, MapPin, Phone, ChevronRight, ChevronDown, ChevronUp, Award, Clock, Shield, ShieldCheck, Star, ChevronLeft, ArrowRight, Images, X, Package, Scissors, Heart, ExternalLink, Home as HomeIcon, Store, Crown, BadgeCheck, Sparkles, PawPrint, Navigation, Instagram, Facebook, Youtube, Twitter, Linkedin, MessageCircle, Utensils, Footprints, Hotel, Users, Coins, History, ArrowDownLeft, ArrowUpRight, Check, HelpCircle, ReceiptText } from 'lucide-react'
 import { DEFAULT_SUPERCOIN_SETTINGS, fetchSuperCoinSettings, getUserTier } from '../utils/superCoins'
 
 const HERO_FALLBACK_IMAGE = '/hero-fallback.jpg'
@@ -75,6 +76,38 @@ const HERO_COPY = [
     title: 'Clean. Cute.',
     highlight: 'Confident.',
     sub: 'Premium products and loving care for pets who look good and feel even better.',
+  },
+]
+
+const HOME_MARQUEE_ITEMS = [
+  'Doorstep & Salon Grooming',
+  '24/7 Cage-Free Pet Hostel',
+  'Live GPS-Tracked Dog Walks',
+  'Daily WhatsApp Photo Updates',
+  'Vet-Safe Organic Shampoos',
+  'Earn SuperCoins on Every Booking',
+]
+
+const HOME_JOURNEY_STEPS = [
+  {
+    badge: 'Step 01 · 30s',
+    title: 'Pick Grooming, Boarding or Walking',
+    desc: 'Choose Home/Salon grooming, Hostel dates, or morning/evening walk slots with clear pricing.',
+  },
+  {
+    badge: 'Step 02 · Care',
+    title: 'Gentle Handling & Doorstep Pick-up',
+    desc: 'Trained groomers, caretakers, and leashed walkers care for your pet patiently with zero cage stress.',
+  },
+  {
+    badge: 'Step 03 · Live',
+    title: 'WhatsApp Photos & Live GPS Tracking',
+    desc: 'Track live walk routes in My Bookings and get daily boarding photos, meal & potty updates.',
+  },
+  {
+    badge: 'Step 04 · Invoice & Rewards',
+    title: 'Digital Invoice + SuperCoins Cashback',
+    desc: 'Receive an instant digital invoice after every service — plus SuperCoins credited for your next visit.',
   },
 ]
 
@@ -1915,6 +1948,19 @@ export default function Home() {
   const proofRef = useRef(null)
   const [activeTeamIndex, setActiveTeamIndex] = useState(0)
   const [proofTriggered, setProofTriggered] = useState(false)
+  const [careModeTab, setCareModeTab] = useState('grooming')
+  const [activeJourneyIdx, setActiveJourneyIdx] = useState(0)
+  const journeyPauseRef = useRef(0)
+  const [homeFaqsData, setHomeFaqsData] = useState(() => getCachedHomeFaqs() || DEFAULT_HOME_FAQS_DATA)
+  const [openFaqId, setOpenFaqId] = useState(() => (getCachedHomeFaqs() || DEFAULT_HOME_FAQS_DATA).faqs[0]?.id || null)
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (Date.now() < journeyPauseRef.current) return
+      setActiveJourneyIdx(prev => (prev + 1) % HOME_JOURNEY_STEPS.length)
+    }, 2800)
+    return () => clearInterval(id)
+  }, [])
 
   useEffect(() => {
     const el = proofRef.current
@@ -2094,6 +2140,14 @@ export default function Home() {
     fetchWalkingSettings(db).then(setWalkingSettings).catch(() => {})
     fetchBoardingSettings(db).then(setBoardingSettings).catch(() => {})
     fetchBookingSettings(db).then(setBookingSettings).catch(() => {})
+    fetchHomeFaqs(db)
+      .then((faqRes) => {
+        setHomeFaqsData(faqRes)
+        setOpenFaqId((prev) => (
+          (faqRes?.faqs || []).some((f) => f.id === prev) ? prev : (faqRes?.faqs?.[0]?.id || null)
+        ))
+      })
+      .catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -2617,40 +2671,212 @@ export default function Home() {
       {/* Hero slider */}
       <HeroSlider />
 
+      {/* Kinetic Infinite Trust Marquee */}
+      <div className="home-marquee-bar" aria-label="Paw Paw Care Highlights">
+        <div className="home-marquee-track">
+          {[...HOME_MARQUEE_ITEMS, ...HOME_MARQUEE_ITEMS].map((txt, idx) => (
+            <div key={idx} className="home-marquee-item">
+              <PawPrint size={13} />
+              <span>{txt}</span>
+              <span className="home-marquee-dot" />
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* Services preview */}
       <section className="home-services-mobile-section">
         <div className="home-section-card home-services-panel">
           <div className="home-section-head split home-fade-up">
             <div>
-              <p className="section-label">What We Offer</p>
+              <p className="section-label"><PawPrint size={13} /> What We Offer</p>
               <h2>Our Services</h2>
             </div>
             <Link to="/services" className="home-pill-link">View All <ArrowRight size={17} /></Link>
           </div>
 
           <div className="home-service-list">
-            {shownServices.map((s, i) => (
-              <Link
-                key={s.id}
-                to={s.to || `/services/${s.id}`}
-                className="home-service-row home-fade-up"
-                style={{ '--fade-delay': `${Math.min(i * 120, 600)}ms`, '--service-color': s.color || 'var(--accent)' }}
-              >
-                <span className="home-service-visual">
-                  {s.iconImageUrl && <img src={s.iconImageUrl} alt="" loading="lazy" decoding="async" />}
-                </span>
-                <span className="home-service-main">
-                  <strong>{s.name}</strong>
-                  <small>{s.description}</small>
-                </span>
-                <span className="home-service-arrow"><ArrowRight size={19} /></span>
-                <span className="home-service-meta">
-                  <b><PawPrint size={16} /> {s.price}</b>
-                  <em><Clock size={14} /> {s.duration}</em>
-                </span>
-              </Link>
-            ))}
+            {shownServices.map((s, i) => {
+              const catLabel = s.id === 'pet-walking' ? 'Live GPS Walks' : s.id === 'pet-boarding' ? '24/7 Hostel' : 'Salon & Home Visit'
+              return (
+                <Link
+                  key={s.id}
+                  to={s.to || `/services/${s.id}`}
+                  className="home-service-row home-fade-up"
+                  style={{ '--fade-delay': `${Math.min(i * 120, 600)}ms`, '--service-color': s.color || 'var(--accent)' }}
+                >
+                  <span className="home-service-visual">
+                    {s.iconImageUrl && <img src={s.iconImageUrl} alt="" loading="lazy" decoding="async" />}
+                  </span>
+                  <span className="home-service-main">
+                    <span className="home-service-cat-chip">{catLabel}</span>
+                    <strong>{s.name}</strong>
+                    <small>{s.description}</small>
+                  </span>
+                  <span className="home-service-arrow"><ArrowRight size={19} /></span>
+                  <span className="home-service-meta">
+                    <b><PawPrint size={16} /> {s.price}</b>
+                    <em><Clock size={14} /> {s.duration}</em>
+                  </span>
+                </Link>
+              )
+            })}
           </div>
+        </div>
+      </section>
+
+      {/* Interactive Care Modes Quick Explorer */}
+      <section className="home-enhanced-wrap home-switcher-wrap home-fade-up" aria-label="Interactive Care Mode Explorer">
+        <div className="home-switcher-card">
+          <div className="home-switcher-head">
+            <div>
+              <div className="home-eyebrow-pill">
+                <Sparkles size={13} /> All-In-One Pet Care
+              </div>
+              <h2 className="home-switcher-h2">Choose Care for Your Pet</h2>
+            </div>
+
+            <div className="home-switcher-tabs" role="tablist" aria-label="Service categories">
+              {[
+                { id: 'grooming', label: '✂️ Grooming' },
+                { id: 'boarding', label: '🏠 Pet Boarding' },
+                { id: 'walking', label: '🐾 Pet Walking' },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={careModeTab === t.id}
+                  onClick={() => setCareModeTab(t.id)}
+                  className={`home-switcher-tab ${careModeTab === t.id ? 'active' : ''}`}
+                >
+                  <span>{t.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {careModeTab === 'grooming' && (
+            <div key="grooming" className="home-switcher-panel">
+              <div className="home-switcher-visual">
+                <img
+                  src={petGroomingCroppedHero}
+                  alt="Pet Grooming at Home or Salon"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <span className="home-switcher-tag">Home Visit & Salon Centre</span>
+              </div>
+              <div className="home-switcher-copy">
+                <h3>Gentle Spa, Bath & Breed Haircuts</h3>
+                <p>Choose doorstep grooming in your own comfort zone or visit our fully equipped salon in Dhayari.</p>
+                <ul className="home-switcher-checklist">
+                  <li><Check size={16} strokeWidth={2.8} /><span>Vet-approved, tearless & organic pet shampoos</span></li>
+                  <li><Check size={16} strokeWidth={2.8} /><span>Sanitized clippers, nail trim, ear cleaning & blow-dry</span></li>
+                  <li><Check size={16} strokeWidth={2.8} /><span>Calm, cage-free 1-on-1 handling for dogs & cats</span></li>
+                  <li><Check size={16} strokeWidth={2.8} /><span>Earn SuperCoins on every grooming session</span></li>
+                </ul>
+                <div className="home-switcher-actions">
+                  {(!bookingSettings || bookingSettings?.acceptBookings !== false) ? (
+                    <Link to="/book" className="btn btn-primary home-shine-btn">
+                      <Calendar size={15} /> Book Grooming <ArrowRight size={14} />
+                    </Link>
+                  ) : (
+                    <span className="btn btn-secondary disabled" style={{ opacity: 0.85, cursor: 'not-allowed' }}>
+                      <Clock size={14} /> Bookings Closed
+                    </span>
+                  )}
+                  <Link to="/services" className="btn btn-secondary">
+                    Explore Grooming Plans
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {careModeTab === 'boarding' && (
+            <div key="boarding" className="home-switcher-panel">
+              <div className="home-switcher-visual">
+                <img
+                  src={boardingSettings?.bannerImageUrl ? optimizeCloudinary(boardingSettings.bannerImageUrl, 900) : boardingHeroPets}
+                  alt="Cage-Free Pet Boarding Suites"
+                  loading="lazy"
+                  decoding="async"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null
+                    e.currentTarget.src = boardingHeroPets
+                  }}
+                />
+                <span className="home-switcher-tag">From ₹{homeMinBoardingPrice} / day</span>
+              </div>
+              <div className="home-switcher-copy">
+                <h3>24/7 Supervised Cage-Free Hostel</h3>
+                <p>Cozy dog boarding suites and a peaceful sound-buffered cat lounge at our Narhe facility.</p>
+                <ul className="home-switcher-checklist">
+                  <li><Check size={16} strokeWidth={2.8} /><span>Separate quiet zone for cats & supervised play for dogs</span></li>
+                  <li><Check size={16} strokeWidth={2.8} /><span>Fresh home-style meals or your pet’s own kibble routine</span></li>
+                  <li><Check size={16} strokeWidth={2.8} /><span>Daily WhatsApp photos, videos & bedtime check-ins</span></li>
+                  <li><Check size={16} strokeWidth={2.8} /><span>Zero online advance fee — pay on check-in or pick-up</span></li>
+                </ul>
+                <div className="home-switcher-actions">
+                  {(boardingSettings?.acceptBookings !== false) ? (
+                    <Link to="/boarding" className="btn btn-primary home-shine-btn">
+                      <Hotel size={15} /> Book Boarding <ArrowRight size={14} />
+                    </Link>
+                  ) : (
+                    <span className="btn btn-secondary disabled" style={{ opacity: 0.85, cursor: 'not-allowed' }}>
+                      <Clock size={14} /> {boardingSettings?.buttonLabel || 'Boarding Paused'}
+                    </span>
+                  )}
+                  <Link to="/pet-boarding" className="btn btn-secondary">
+                    Explore Hostel & Photos
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {careModeTab === 'walking' && (
+            <div key="walking" className="home-switcher-panel">
+              <div className="home-switcher-visual">
+                <img
+                  src={walkingSettings?.bannerImageUrl ? optimizeCloudinary(walkingSettings.bannerImageUrl, 900) : petWalkingHero}
+                  alt="Live GPS Dog Walking Service"
+                  loading="lazy"
+                  decoding="async"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null
+                    e.currentTarget.src = petWalkingHero
+                  }}
+                />
+                <span className="home-switcher-tag">From ₹{homeMinWalkingPrice} / walk</span>
+              </div>
+              <div className="home-switcher-copy">
+                <h3>Live GPS Morning & Evening Dog Walks</h3>
+                <p>Verified handlers pick up from your doorstep around Dhayari, Narhe & Sinhagad Road.</p>
+                <ul className="home-switcher-checklist">
+                  <li><Check size={16} strokeWidth={2.8} /><span>Live GPS route map, timer & distance inside My Bookings</span></li>
+                  <li><Check size={16} strokeWidth={2.8} /><span>Pee/poop logs, hydration break & clean paw wipe</span></li>
+                  <li><Check size={16} strokeWidth={2.8} /><span>Weekly & Monthly packs with 1-tap Skip-Day extension</span></li>
+                  <li><Check size={16} strokeWidth={2.8} /><span>100% leashed safety with gentle, breed-aware walkers</span></li>
+                </ul>
+                <div className="home-switcher-actions">
+                  {(walkingSettings?.acceptBookings !== false) ? (
+                    <Link to="/book-walking" className="btn btn-primary home-shine-btn">
+                      <Footprints size={15} /> Book a Walk <ArrowRight size={14} />
+                    </Link>
+                  ) : (
+                    <span className="btn btn-secondary disabled" style={{ opacity: 0.85, cursor: 'not-allowed' }}>
+                      <Clock size={14} /> {walkingSettings?.buttonLabel || 'Walking Paused'}
+                    </span>
+                  )}
+                  <Link to="/pet-walking" className="btn btn-secondary">
+                    Explore Walking & Packs
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -2892,6 +3118,72 @@ export default function Home() {
         </section>
       )}
 
+      {/* Auto-Progressing 4-Step Care Journey */}
+      <section className="home-enhanced-wrap home-journey-wrap home-fade-up" aria-label="How Paw Paw Works">
+        <div className="home-journey-grid">
+          <div className="home-journey-intro">
+            <div className="home-eyebrow-pill">
+              <ShieldCheck size={13} /> Simple 4-Step Experience
+            </div>
+            <h2>How Paw Paw Works</h2>
+            <p>
+              Book in 30 seconds and get live GPS &amp; photo updates, digital invoices, and SuperCoins rewards.
+            </p>
+            <div className="home-journey-highlights">
+              <div className="home-journey-mini-box">
+                <ShieldCheck size={15} /> Sanitized &amp; Cage-Free
+              </div>
+              <div className="home-journey-mini-box">
+                <Navigation size={15} /> Photos &amp; Live GPS
+              </div>
+              <div className="home-journey-mini-box">
+                <ReceiptText size={15} /> Digital Invoices
+              </div>
+              <div className="home-journey-mini-box">
+                <Coins size={15} /> SuperCoins Cashback
+              </div>
+            </div>
+          </div>
+
+          <div className="home-timeline-rail">
+            <div
+              className="home-timeline-progress"
+              style={{
+                height: `calc(${Math.round(((activeJourneyIdx + 1) / HOME_JOURNEY_STEPS.length) * 100)}% - 20px)`,
+              }}
+            />
+            {HOME_JOURNEY_STEPS.map((step, idx) => {
+              const isActive = idx === activeJourneyIdx
+              const isPassed = idx < activeJourneyIdx
+              return (
+                <div
+                  key={idx}
+                  className={`home-timeline-step ${isActive ? 'active' : ''} ${isPassed ? 'passed' : ''}`}
+                  onClick={() => {
+                    journeyPauseRef.current = Date.now() + 7000
+                    setActiveJourneyIdx(idx)
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      journeyPauseRef.current = Date.now() + 7000
+                      setActiveJourneyIdx(idx)
+                    }
+                  }}
+                >
+                  <span className="home-timeline-dot" aria-hidden="true" />
+                  <div className="home-timeline-badge">{step.badge}</div>
+                  <h4>{step.title}</h4>
+                  <p>{step.desc}</p>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </section>
+
       {/* Social Proof & Trusted by Pet Parents Section */}
       <section className="home-why-section home-proof-section">
         <div className="home-why-head home-fade-up">
@@ -2915,6 +3207,43 @@ export default function Home() {
         </div>
       </section>
 
+      {/* Expandable Quick FAQs */}
+      {homeFaqsData.faqs.length > 0 && (
+        <section className="home-enhanced-wrap home-faq-wrap home-fade-up" aria-label="Quick Frequently Asked Questions">
+          <div className="home-faq-head">
+            <div className="home-eyebrow-pill" style={{ justifyContent: 'center' }}>
+              <HelpCircle size={13} /> Common Questions
+            </div>
+            <h2>{homeFaqsData.heading || DEFAULT_HOME_FAQS_DATA.heading}</h2>
+            <p>{homeFaqsData.subheading || DEFAULT_HOME_FAQS_DATA.subheading}</p>
+          </div>
+
+          <div className="home-faq-grid">
+            {homeFaqsData.faqs.map((faq) => {
+              const isOpen = openFaqId === faq.id
+              return (
+                <div key={faq.id} className={`home-faq-card ${isOpen ? 'open' : ''}`}>
+                  <button
+                    type="button"
+                    className="home-faq-trigger"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
+                  >
+                    <span>{faq.q}</span>
+                    <ChevronDown size={17} />
+                  </button>
+                  <div className="home-faq-collapse">
+                    <div className="home-faq-inner">
+                      <p>{faq.a}</p>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Call CTA Section */}
       <section className="home-help-cta">
         <div className="home-help-card home-fade-up">
@@ -2924,7 +3253,7 @@ export default function Home() {
           <div className="home-help-copy">
             <h2>Not sure which service to choose? <PawPrint size={20} /></h2>
             <p>Call us - we're happy to help you find the best option for your pet.</p>
-            <a href={`tel:${adminPhone}`} className="btn btn-primary"><Phone size={16} /> Call: {adminPhone}</a>
+            <a href={`tel:${adminPhone}`} className="btn btn-primary home-shine-btn"><Phone size={16} /> Call: {adminPhone}</a>
           </div>
         </div>
       </section>

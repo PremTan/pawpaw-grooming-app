@@ -4,7 +4,7 @@ import { Link, Outlet, NavLink, useNavigate, useLocation } from 'react-router-do
 import { doc, setDoc } from 'firebase/firestore'
 import { useAuth } from '../context/AuthContext'
 import { db } from '../firebase'
-import { Ban, Building2, LayoutDashboard, CalendarCheck, CalendarClock, Home, MessageSquare, Users, UserRoundCog, Image, Images, Package, LogOut, ReceiptText, Scissors, MapPin, Share2, Menu, X, ShoppingCart, Tag, Footprints, Sliders, TrendingUp, Coins } from 'lucide-react'
+import { Ban, Building2, LayoutDashboard, CalendarCheck, CalendarClock, Home, MessageSquare, Users, UserRoundCog, Image, Images, Package, LogOut, ReceiptText, Scissors, MapPin, Share2, Menu, X, ShoppingCart, Tag, Footprints, Sliders, TrendingUp, Coins, HelpCircle } from 'lucide-react'
 import ThemeSwitcher from '../components/ThemeSwitcher'
 import NotificationBell from '../components/NotificationBell'
 import BrandLogo from '../components/BrandLogo'
@@ -33,6 +33,7 @@ const LINKS = [
   { to:'/admin/hero-images', label:'Hero Images', icon:<Images size={17}/> },
   { to:'/admin/contact-info', label:'Contact Info', icon:<MapPin size={17}/> },
   { to:'/admin/footer', label:'Footer Settings', icon:<Share2 size={17}/> },
+  { to:'/admin/faqs', label:'Home FAQs', icon:<HelpCircle size={17}/> },
   { to:'/admin/gallery',   label:'Gallery',    icon:<Image size={17}/> },
   { to:'/admin/reviews',   label:'Reviews',    icon:<MessageSquare size={17}/> },
   { to:'/admin/google-reviews',   label:'Google Reviews',    icon:<MessageSquare size={17}/> },
