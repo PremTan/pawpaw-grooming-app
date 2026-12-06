@@ -1,6 +1,10 @@
 // src/components/SEO.jsx
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
+import { doc, getDoc } from 'firebase/firestore'
+import { db } from '../firebase'
+import { fetchBusinessInfo } from '../utils/businessInfo'
+import { DEFAULT_HOME_FAQS_DATA, fetchHomeFaqs, getCachedHomeFaqs } from '../utils/homeFaqs'
 
 const ROUTE_SEO = {
   '/': {
@@ -79,6 +83,33 @@ function updateCanonical(url) {
 
 export default function SEO() {
   const { pathname } = useLocation()
+  const [seoContext, setSeoContext] = useState(() => ({
+    businessInfo: null,
+    stats: null,
+    homeFaqs: getCachedHomeFaqs() || DEFAULT_HOME_FAQS_DATA,
+  }))
+
+  useEffect(() => {
+    let cancelled = false
+    if (pathname.startsWith('/admin') || pathname.startsWith('/walker')) return
+
+    Promise.allSettled([
+      fetchBusinessInfo(db),
+      getDoc(doc(db, 'settings', 'homeStats')),
+      fetchHomeFaqs(db),
+    ]).then(([bizRes, statsRes, faqRes]) => {
+      if (cancelled) return
+      setSeoContext({
+        businessInfo: bizRes.status === 'fulfilled' ? bizRes.value : null,
+        stats: statsRes.status === 'fulfilled' && statsRes.value.exists() ? statsRes.value.data() : null,
+        homeFaqs: faqRes.status === 'fulfilled' && faqRes.value ? faqRes.value : (getCachedHomeFaqs() || DEFAULT_HOME_FAQS_DATA),
+      })
+    }).catch(() => {})
+
+    return () => {
+      cancelled = true
+    }
+  }, [pathname.startsWith('/admin') || pathname.startsWith('/walker')])
 
   useEffect(() => {
     // Only manage SEO for public customer routes (skip admin & walker pages)
@@ -117,7 +148,7 @@ export default function SEO() {
     updateMetaTag('twitter:title', seoData.title)
     updateMetaTag('twitter:description', seoData.description)
 
-    // 5. Injected JSON-LD LocalBusiness & PetGroomingSalon Schema
+    // 5. Enriched JSON-LD LocalBusiness, Entity Links & FAQPage Schema
     const schemaId = 'pawpaw-local-schema'
     let schemaScript = document.getElementById(schemaId)
     if (!schemaScript) {
@@ -127,86 +158,143 @@ export default function SEO() {
       document.head.appendChild(schemaScript)
     }
 
-    const localBusinessSchema = {
-      '@context': 'https://schema.org',
-      '@graph': [
+    const biz = seoContext.businessInfo
+    const contact = biz?.contact || {}
+    const footer = biz?.footer || {}
+    const rawPhone = String(biz?.whatsappNumber || '919021459467').replace(/\D/g, '')
+    const formattedPhone = rawPhone ? `+${rawPhone}` : '+919021459467'
+    const streetAddr = contact.address?.trim() || 'Dhayari'
+    const gbpMapUrl = contact.googleMapsUrl?.trim() || 'https://share.google/B5WBWBrrZSI0TqhP0'
+    const socialUrls = Array.isArray(footer.socials)
+      ? footer.socials.map(s => String(s?.url || '').trim()).filter(u => /^https?:\/\//i.test(u))
+      : []
+    const sameAs = Array.from(new Set([gbpMapUrl, ...socialUrls].filter(u => /^https?:\/\//i.test(u))))
+
+    const ratingVal = Number(seoContext.stats?.avgRating)
+    const reviewCnt = Number(seoContext.stats?.totalReviews)
+    const hasValidRating = Number.isFinite(ratingVal) && ratingVal > 0 && ratingVal <= 5 && Number.isFinite(reviewCnt) && reviewCnt > 0
+
+    const businessNode = {
+      '@type': ['PetStore', 'LocalBusiness'],
+      '@id': `${origin}/#business`,
+      'name': contact.shopName?.trim() || 'Paw Paw Pet Grooming, Boarding & Dog Walking Centre',
+      'alternateName': 'Paw Paw Pet Care',
+      'description': 'Pet grooming salon and doorstep home-visit pet grooming in Dhayari, Pune, cage-free dog & cat boarding hostel in Narhe, and GPS-tracked daily dog walking across Pune.',
+      'url': origin,
+      'logo': contact.logoUrl?.trim() || `${origin}/icon-512.png`,
+      'image': `${origin}/icon-512.png`,
+      'telephone': formattedPhone,
+      'email': footer.email?.trim() || 'pawpawgrooming@gmail.com',
+      'priceRange': '₹₹',
+      'hasMap': gbpMapUrl,
+      ...(sameAs.length > 0 ? { 'sameAs': sameAs } : {}),
+      ...(hasValidRating ? {
+        'aggregateRating': {
+          '@type': 'AggregateRating',
+          'ratingValue': ratingVal.toFixed(1),
+          'reviewCount': Math.round(reviewCnt),
+          'bestRating': '5',
+          'worstRating': '1',
+        },
+      } : {}),
+      'knowsAbout': [
+        'Dog Grooming',
+        'Cat Grooming',
+        'Home Visit Pet Grooming',
+        'Anti-Tick Bath & Treatment',
+        'Cage-Free Pet Boarding Hostel',
+        'Cat Boarding Lounge',
+        'GPS-Tracked Dog Walking',
+      ],
+      'address': {
+        '@type': 'PostalAddress',
+        'streetAddress': streetAddr,
+        'addressLocality': 'Pune',
+        'addressRegion': 'Maharashtra',
+        'postalCode': '411041',
+        'addressCountry': 'IN',
+      },
+      'geo': {
+        '@type': 'GeoCoordinates',
+        'latitude': 18.4484,
+        'longitude': 73.8090,
+      },
+      'areaServed': [
+        { '@type': 'City', 'name': 'Pune' },
+        { '@type': 'AdministrativeArea', 'name': 'Dhayari' },
+        { '@type': 'AdministrativeArea', 'name': 'Narhe' },
+        { '@type': 'AdministrativeArea', 'name': 'Sinhagad Road' },
+        { '@type': 'AdministrativeArea', 'name': 'Katraj' },
+        { '@type': 'AdministrativeArea', 'name': 'Kothrud' },
+        { '@type': 'AdministrativeArea', 'name': 'Warje' },
+      ],
+      'openingHoursSpecification': [
         {
-          '@type': ['PetGroomingSalon', 'AnimalShelter', 'LocalBusiness'],
-          '@id': `${origin}/#business`,
-          'name': 'Paw Paw Pet Grooming, Boarding & Dog Walking Centre',
-          'alternateName': 'Paw Paw Pet Care',
-          'url': origin,
-          'logo': `${origin}/icon-512.png`,
-          'image': `${origin}/icon-512.png`,
-          'telephone': '+919021459467',
-          'email': 'pawpawgrooming@gmail.com',
-          'priceRange': '₹₹',
-          'address': {
-            '@type': 'PostalAddress',
-            'streetAddress': 'Dhayari',
-            'addressLocality': 'Pune',
-            'addressRegion': 'Maharashtra',
-            'postalCode': '411041',
-            'addressCountry': 'IN',
-          },
-          'geo': {
-            '@type': 'GeoCoordinates',
-            'latitude': 18.4484,
-            'longitude': 73.8090,
-          },
-          'areaServed': [
-            { '@type': 'City', 'name': 'Pune' },
-            { '@type': 'AdministrativeArea', 'name': 'Dhayari' },
-            { '@type': 'AdministrativeArea', 'name': 'Narhe' },
-            { '@type': 'AdministrativeArea', 'name': 'Sinhagad Road' },
-            { '@type': 'AdministrativeArea', 'name': 'Katraj' },
-            { '@type': 'AdministrativeArea', 'name': 'Kothrud' },
-            { '@type': 'AdministrativeArea', 'name': 'Warje' },
-          ],
-          'openingHoursSpecification': [
-            {
-              '@type': 'OpeningHoursSpecification',
-              'dayOfWeek': ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
-              'opens': '09:00',
-              'closes': '20:30',
-            },
-          ],
-          'hasOfferCatalog': {
-            '@type': 'OfferCatalog',
-            'name': 'Pet Care Services',
-            'itemListElement': [
-              {
-                '@type': 'Offer',
-                'itemOffered': {
-                  '@type': 'Service',
-                  'name': 'Professional Pet Grooming & Spa',
-                  'description': 'Bath, haircuts, styling, nail trimming, ear cleaning for dogs and cats.',
-                },
-              },
-              {
-                '@type': 'Offer',
-                'itemOffered': {
-                  '@type': 'Service',
-                  'name': 'Daily Dog Walking Packages',
-                  'description': 'Certified dog walkers, GPS live tracking, flexible time slots.',
-                },
-              },
-              {
-                '@type': 'Offer',
-                'itemOffered': {
-                  '@type': 'Service',
-                  'name': 'Cage-Free Pet Boarding & Hostel',
-                  'description': 'Safe overnight stay, nutritious meals, 24/7 care for dogs and cats.',
-                },
-              },
-            ],
-          },
+          '@type': 'OpeningHoursSpecification',
+          'dayOfWeek': ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+          'opens': '09:00',
+          'closes': '20:30',
         },
       ],
+      'hasOfferCatalog': {
+        '@type': 'OfferCatalog',
+        'name': 'Pet Care Services in Pune',
+        'itemListElement': [
+          {
+            '@type': 'Offer',
+            'itemOffered': {
+              '@type': 'Service',
+              'name': 'Professional Pet Grooming & Spa (Salon & Home Visit)',
+              'description': 'Bath, breed haircuts, styling, nail trimming, ear cleaning, and anti-tick treatments for dogs and cats in Pune.',
+            },
+          },
+          {
+            '@type': 'Offer',
+            'itemOffered': {
+              '@type': 'Service',
+              'name': 'Daily Dog Walking Packages (Live GPS Tracked)',
+              'description': 'Certified dog walkers with live GPS tracking, pee/poop logs, and flexible morning/evening slots in Pune.',
+            },
+          },
+          {
+            '@type': 'Offer',
+            'itemOffered': {
+              '@type': 'Service',
+              'name': 'Cage-Free Pet Boarding & Hostel',
+              'description': '24/7 supervised overnight stay, nutritious meals, separate cat lounge, and daily WhatsApp updates in Narhe, Pune.',
+            },
+          },
+        ],
+      },
+    }
+
+    const activeFaqs = (seoContext.homeFaqs?.faqs || [])
+      .filter(f => f && String(f.q || '').trim() && String(f.a || '').trim())
+      .map(f => ({
+        '@type': 'Question',
+        'name': String(f.q).trim(),
+        'acceptedAnswer': {
+          '@type': 'Answer',
+          'text': String(f.a).trim(),
+        },
+      }))
+
+    const graph = [businessNode]
+    if ((pathname === '/' || pathname === '') && activeFaqs.length > 0) {
+      graph.push({
+        '@type': 'FAQPage',
+        '@id': `${origin}/#faq`,
+        'mainEntity': activeFaqs,
+      })
+    }
+
+    const localBusinessSchema = {
+      '@context': 'https://schema.org',
+      '@graph': graph,
     }
 
     schemaScript.text = JSON.stringify(localBusinessSchema)
-  }, [pathname])
+  }, [pathname, seoContext])
 
   return null
 }

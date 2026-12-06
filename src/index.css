@@ -18014,11 +18014,14 @@ img.admin-customer-avatar { display: block; object-fit: cover; }
   border-radius: 18px;
   overflow: hidden;
   aspect-ratio: 16 / 10.5;
+  min-height: 190px;
   border: 1px solid var(--accent-border);
-  background: var(--surface);
+  background: #FAF3E0;
 }
 
 .home-switcher-visual img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -18034,6 +18037,7 @@ img.admin-customer-avatar { display: block; object-fit: cover; }
 
 .home-switcher-tag {
   position: absolute;
+  z-index: 2;
   top: 10px;
   left: 10px;
   padding: 4px 10px;

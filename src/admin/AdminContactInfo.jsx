@@ -12,6 +12,7 @@ const DEFAULT_CONTACT = {
   address: '',
   shopName: '',
   logoUrl: '',
+  googleMapsUrl: '',
   googleReviewUrl: '',
   ctaPetImageUrl: '',
   followPetImageUrl: '',
@@ -112,6 +113,7 @@ export default function AdminContactInfo() {
         hours: deleteField(),
         shopName: contact.shopName.trim(),
         logoUrl: contact.logoUrl?.trim() || '',
+        googleMapsUrl: contact.googleMapsUrl?.trim() || '',
         googleReviewUrl: contact.googleReviewUrl?.trim() || '',
         ctaPetImageUrl: contact.ctaPetImageUrl?.trim() || '',
         followPetImageUrl: contact.followPetImageUrl?.trim() || '',
@@ -306,6 +308,25 @@ export default function AdminContactInfo() {
           />
           <p style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '4px' }}>
             Used by the Rate us on Google button in the reviews section.
+          </p>
+        </div>
+
+        {/* Google Maps / Business Profile Link */}
+        <div>
+          <label style={labelStyle}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <MapPin size={12} /> Google Maps / Business Profile Link
+            </span>
+          </label>
+          <input
+            type="url"
+            value={contact.googleMapsUrl || ''}
+            onChange={e => updateField('googleMapsUrl', e.target.value)}
+            placeholder="Paste your Google Maps / Business Profile URL (e.g., https://maps.app.goo.gl/...)"
+            style={inputStyle}
+          />
+          <p style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '4px' }}>
+            Links your website Schema directly to your Google Business Profile for Places &amp; AI Overview entity matching.
           </p>
         </div>
 

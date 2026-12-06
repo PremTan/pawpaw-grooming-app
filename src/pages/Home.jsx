@@ -837,7 +837,7 @@ function HeroSlider() {
             <h1>{slideCopy.title} <span>{slideCopy.highlight}<PawPrint className="hero-title-paw" size={26} /></span></h1>
             <p>{slideCopy.sub}</p>
             <div className="mobile-hero-location-pill">
-              <span>📍 Premium Pet Grooming & Boarding · Dhayri, Pune</span>
+              <span>📍 Premium Pet Grooming & Boarding · Dhayari, Pune</span>
             </div>
           </div>
           <div className="mobile-hero-actions">
@@ -1781,8 +1781,12 @@ function HeroSlider() {
                 src={groomingChoiceImage ? optimizeCloudinary(groomingChoiceImage, 1000) : petGroomingCroppedHero}
                 alt="Pet Grooming Home Visit and Salon Centre"
                 className="home-choice-banner-img"
-                loading="lazy"
-                decoding="async"
+                loading="eager"
+                decoding="sync"
+                onError={(e) => {
+                  e.currentTarget.onerror = null
+                  e.currentTarget.src = petGroomingCroppedHero
+                }}
               />
             </div>
 
@@ -2137,8 +2141,15 @@ export default function Home() {
   }, [])
 
   useEffect(() => {
-    fetchWalkingSettings(db).then(setWalkingSettings).catch(() => {})
-    fetchBoardingSettings(db).then(setBoardingSettings).catch(() => {})
+    prefetchImages([petGroomingCroppedHero, boardingHeroPets, petWalkingHero])
+    fetchWalkingSettings(db).then((ws) => {
+      setWalkingSettings(ws)
+      if (ws?.bannerImageUrl) preloadImage(optimizeCloudinary(ws.bannerImageUrl, 800))
+    }).catch(() => {})
+    fetchBoardingSettings(db).then((bs) => {
+      setBoardingSettings(bs)
+      if (bs?.bannerImageUrl) preloadImage(optimizeCloudinary(bs.bannerImageUrl, 800))
+    }).catch(() => {})
     fetchBookingSettings(db).then(setBookingSettings).catch(() => {})
     fetchHomeFaqs(db)
       .then((faqRes) => {
@@ -2758,12 +2769,23 @@ export default function Home() {
 
           {careModeTab === 'grooming' && (
             <div key="grooming" className="home-switcher-panel">
-              <div className="home-switcher-visual">
+              <div
+                className="home-switcher-visual"
+                style={{
+                  backgroundImage: `url(${petGroomingCroppedHero})`,
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center',
+                }}
+              >
                 <img
-                  src={petGroomingCroppedHero}
+                  src={cachedGroomingChoiceImage || petGroomingCroppedHero}
                   alt="Pet Grooming at Home or Salon"
-                  loading="lazy"
-                  decoding="async"
+                  loading="eager"
+                  decoding="sync"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null
+                    e.currentTarget.src = petGroomingCroppedHero
+                  }}
                 />
                 <span className="home-switcher-tag">Home Visit & Salon Centre</span>
               </div>
@@ -2796,12 +2818,19 @@ export default function Home() {
 
           {careModeTab === 'boarding' && (
             <div key="boarding" className="home-switcher-panel">
-              <div className="home-switcher-visual">
+              <div
+                className="home-switcher-visual"
+                style={{
+                  backgroundImage: `url(${boardingHeroPets})`,
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center 25%',
+                }}
+              >
                 <img
-                  src={boardingSettings?.bannerImageUrl ? optimizeCloudinary(boardingSettings.bannerImageUrl, 900) : boardingHeroPets}
+                  src={boardingSettings?.bannerImageUrl ? optimizeCloudinary(boardingSettings.bannerImageUrl, 800) : boardingHeroPets}
                   alt="Cage-Free Pet Boarding Suites"
-                  loading="lazy"
-                  decoding="async"
+                  loading="eager"
+                  decoding="sync"
                   onError={(e) => {
                     e.currentTarget.onerror = null
                     e.currentTarget.src = boardingHeroPets
@@ -2838,12 +2867,19 @@ export default function Home() {
 
           {careModeTab === 'walking' && (
             <div key="walking" className="home-switcher-panel">
-              <div className="home-switcher-visual">
+              <div
+                className="home-switcher-visual"
+                style={{
+                  backgroundImage: `url(${petWalkingHero})`,
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center',
+                }}
+              >
                 <img
-                  src={walkingSettings?.bannerImageUrl ? optimizeCloudinary(walkingSettings.bannerImageUrl, 900) : petWalkingHero}
+                  src={walkingSettings?.bannerImageUrl ? optimizeCloudinary(walkingSettings.bannerImageUrl, 800) : petWalkingHero}
                   alt="Live GPS Dog Walking Service"
-                  loading="lazy"
-                  decoding="async"
+                  loading="eager"
+                  decoding="sync"
                   onError={(e) => {
                     e.currentTarget.onerror = null
                     e.currentTarget.src = petWalkingHero
