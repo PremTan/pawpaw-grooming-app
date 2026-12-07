@@ -18560,6 +18560,112 @@ img.admin-customer-avatar { display: block; object-fit: cover; }
   }
 }
 
+/* Desktop / Laptop Split Hero (Left: info & CTAs, Right: Hero Slider — Mobile <= 900px untouched) */
+@media (min-width: 901px) {
+  .home-hero-split-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    column-gap: 32px;
+    row-gap: 12px;
+    align-items: center;
+    padding: 4px 0 22px;
+  }
+
+  .home-hero-split-shell .home-quick-care-bar {
+    grid-column: 1;
+    grid-row: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 0;
+  }
+
+  .home-hero-split-shell .mobile-hero-copy {
+    display: contents;
+  }
+
+  .home-hero-split-shell .mobile-hero-text {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+  }
+
+  .home-hero-split-shell .mobile-hero-text h1 {
+    max-width: 100%;
+    font-size: clamp(32px, 3.2vw, 46px);
+    line-height: 1.08;
+    margin-bottom: 10px;
+  }
+
+  .home-hero-split-shell .mobile-hero-text p {
+    max-width: 500px;
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--muted);
+    margin: 0;
+  }
+
+  .home-hero-split-shell .mobile-hero-actions {
+    grid-column: 1;
+    grid-row: 3;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    margin-top: 2px;
+    width: auto;
+  }
+
+  .home-hero-split-shell .mobile-hero-actions .btn {
+    width: auto;
+    min-height: 46px;
+    padding: 11px 22px;
+    border-radius: 999px;
+    font-size: 14.5px;
+    font-weight: 800;
+  }
+
+  .home-hero-split-shell .mobile-hero-card {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    align-self: center;
+    width: 100%;
+    min-height: 0;
+    aspect-ratio: 16 / 6.9;
+    border-radius: 20px;
+    background: #FAF6EB;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.1);
+  }
+
+  .home-hero-split-shell .mobile-hero-media img {
+    object-fit: contain;
+    object-position: center;
+  }
+
+  .home-hero-split-shell .mobile-hero-arrow {
+    width: 34px;
+    height: 34px;
+    background: rgba(255, 253, 248, 0.78);
+    border: 1px solid var(--accent-border);
+  }
+
+  .home-hero-split-shell .mobile-hero-arrow.left { left: 8px; }
+  .home-hero-split-shell .mobile-hero-arrow.right { right: 8px; }
+
+  .home-hero-split-shell .mobile-hero-dots {
+    bottom: 8px;
+    gap: 5px;
+  }
+
+  .home-hero-split-shell .mobile-hero-dots button,
+  .home-hero-split-shell .mobile-hero-dots button.active {
+    width: 8px;
+    height: 8px;
+  }
+}
+
 
 
 

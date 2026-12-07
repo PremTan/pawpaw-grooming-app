@@ -720,6 +720,7 @@ function HeroSlider() {
         </div>
       )}
       <div className="home-redesign-inner">
+        <div className="home-hero-split-shell">
         <div className="mobile-hero-card">
           <div className="mobile-hero-media" aria-label="Pet grooming hero images">
             {/* Fallback hero image displayed immediately while loading or when image fails */}
@@ -886,6 +887,7 @@ function HeroSlider() {
             )}
             <Link to="/services" className="btn btn-secondary">View Services <ArrowRight size={16} /></Link>
           </div>
+        </div>
         </div>
 
         {/* Pet Boarding — Your Pet's Home Away From Home (Matches Reference Mockup) */}

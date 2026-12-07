@@ -10,6 +10,7 @@ import ConfirmModal from '../components/ConfirmModal'
 
 const EMPTY_IMAGES = Array.from({ length: 5 }, () => ({ url: '', alt: '' }))
 const EMPTY_GROOMING_IMAGE = { url: '', alt: 'Pet Grooming - Home Visit & Salon' }
+const DEFAULT_HERO_ASPECT = 16 / 6.9
 const DEFAULT_GROOMING_ASPECT = 16 / 9.6
 
 // Helper to generate a sharp cropped image file from canvas
@@ -111,7 +112,7 @@ export default function AdminHeroImages() {
       setCrop({ x: 0, y: 0 })
       setZoom(1)
       setCroppedAreaPixels(null)
-      setCropperAspect(type === 'grooming' ? DEFAULT_GROOMING_ASPECT : 16 / 9)
+      setCropperAspect(type === 'grooming' ? DEFAULT_GROOMING_ASPECT : DEFAULT_HERO_ASPECT)
       setCropData({
         src: reader.result,
         fileName: file.name,
@@ -327,7 +328,7 @@ export default function AdminHeroImages() {
 
       <div style={{ marginBottom:'14px' }}>
         <h2 style={{ fontFamily:'"Playfair Display",serif', fontSize:'22px', fontWeight:800, color:'var(--text)', marginBottom:'4px' }}>Hero Banners</h2>
-        <p style={{ color:'var(--muted)', fontSize:'13px' }}>Use wide banner images. The home page crops them responsively for mobile.</p>
+        <p style={{ color:'var(--muted)', fontSize:'13px' }}>Crop &amp; upload banners in exact 16:6.9 ratio — fits both desktop &amp; mobile home screens without cutting.</p>
       </div>
 
       <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(260px, 1fr))', gap:'16px' }}>
@@ -344,7 +345,7 @@ export default function AdminHeroImages() {
               )}
             </div>
 
-            <div style={{ aspectRatio:'16 / 9', borderRadius:'8px', overflow:'hidden', border:'1px solid var(--border)', background:'var(--surface)', display:'flex', alignItems:'center', justifyContent:'center', marginBottom:'12px' }}>
+            <div style={{ aspectRatio:'16 / 6.9', borderRadius:'8px', overflow:'hidden', border:'1px solid var(--border)', background:'var(--surface)', display:'flex', alignItems:'center', justifyContent:'center', marginBottom:'12px' }}>
               {image.url ? (
                 <img src={image.url} alt={image.alt || ''} style={{ width:'100%', height:'100%', objectFit:'cover' }} />
               ) : (
@@ -360,10 +361,35 @@ export default function AdminHeroImages() {
                 <label style={L}>Alt Text</label>
                 <input className="input" value={image.alt} onChange={e => updateImage(index, 'alt', e.target.value)} placeholder="Describe this image" />
               </div>
-              <label className="btn btn-secondary" style={{ justifyContent:'center', fontSize:'13px', padding:'10px 14px', opacity:uploading === index ? 0.7 : 1 }}>
-                <Upload size={15}/> {optimizing === index ? 'Optimizing image...' : uploading === index ? 'Uploading...' : 'Upload File'}
-                <input type="file" accept={IMAGE_FILE_ACCEPT} style={{ display:'none' }} disabled={uploading !== null || saving} onChange={e => uploadFile(index, e.target.files?.[0])} />
-              </label>
+              <div style={{ display:'flex', gap:'8px', flexWrap:'wrap' }}>
+                <label className="btn btn-secondary" style={{ flex:1, minWidth:'130px', justifyContent:'center', fontSize:'13px', padding:'10px 14px', opacity:uploading === index ? 0.7 : 1, cursor: uploading !== null || saving ? 'not-allowed' : 'pointer' }}>
+                  <Upload size={15}/> {optimizing === index ? 'Optimizing...' : uploading === index ? 'Uploading...' : 'Upload & Crop'}
+                  <input
+                    type="file"
+                    accept={IMAGE_FILE_ACCEPT}
+                    style={{ display:'none' }}
+                    disabled={uploading !== null || saving}
+                    onChange={e => {
+                      const file = e.target.files?.[0]
+                      if (file) handleFileSelect(index, file, 'hero')
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+
+                {image.url && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenExistingCropper(image.url, index, 'hero')}
+                    disabled={uploading !== null || saving}
+                    className="btn btn-secondary"
+                    style={{ fontSize:'13px', padding:'10px 14px', display:'inline-flex', alignItems:'center', gap:'6px' }}
+                    title="Crop or re-frame current hero banner"
+                  >
+                    <Crop size={15}/> Re-crop
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         ))}
@@ -450,7 +476,7 @@ export default function AdminHeroImages() {
             justifyContent: 'center',
             padding: '16px',
           }}
-          onClick={() => !uploading && setCropData(null)}
+          onClick={() => uploading === null && setCropData(null)}
         >
           <div
             style={{
@@ -480,10 +506,14 @@ export default function AdminHeroImages() {
             >
               <div>
                 <h3 style={{ margin: 0, fontFamily: '"Playfair Display",serif', fontSize: '18px', fontWeight: 800, color: 'var(--text)' }}>
-                  Crop Grooming Location Banner
+                  {cropData.type === 'hero'
+                    ? `Crop Hero Banner ${(Number(cropData.slot) || 0) + 1}`
+                    : 'Crop Grooming Location Banner'}
                 </h3>
                 <p style={{ margin: '3px 0 0', fontSize: '12px', color: 'var(--muted)' }}>
-                  Position & zoom image to fit the Home Visit & Salon section
+                  {cropData.type === 'hero'
+                    ? 'Frame image in 16:6.9 ratio — matches desktop & mobile hero screens cleanly'
+                    : 'Position & zoom image to fit the Home Visit & Salon section'}
                 </p>
               </div>
               <button
@@ -520,13 +550,21 @@ export default function AdminHeroImages() {
               <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--muted)' }}>
                 Aspect:
               </span>
-              {[
-                { label: '16:9.6 (Default)', val: DEFAULT_GROOMING_ASPECT },
-                { label: '16:9 (Wide)', val: 16 / 9 },
-                { label: '16:10', val: 16 / 10 },
-                { label: '4:3', val: 4 / 3 },
-                { label: 'Free', val: undefined },
-              ].map(opt => {
+              {(cropData.type === 'hero'
+                ? [
+                    { label: '16:6.9 (Hero Size)', val: DEFAULT_HERO_ASPECT },
+                    { label: '16:9 (Wide)', val: 16 / 9 },
+                    { label: '16:10', val: 16 / 10 },
+                    { label: 'Free', val: undefined },
+                  ]
+                : [
+                    { label: '16:9.6 (Default)', val: DEFAULT_GROOMING_ASPECT },
+                    { label: '16:9 (Wide)', val: 16 / 9 },
+                    { label: '16:10', val: 16 / 10 },
+                    { label: '4:3', val: 4 / 3 },
+                    { label: 'Free', val: undefined },
+                  ]
+              ).map(opt => {
                 const active = cropperAspect === opt.val || (cropperAspect === undefined && opt.val === undefined)
                 return (
                   <button
@@ -632,7 +670,7 @@ export default function AdminHeroImages() {
                   style={{ fontSize: '13px', padding: '8px 18px', display: 'flex', alignItems: 'center', gap: '6px' }}
                 >
                   <Crop size={15} />
-                  {uploading === 'grooming' ? (optimizing === 'grooming' ? 'Optimizing...' : 'Uploading...') : 'Confirm & Upload'}
+                  {uploading !== null ? (optimizing !== null ? 'Optimizing...' : 'Uploading...') : 'Confirm & Upload'}
                 </button>
               </div>
             </div>
