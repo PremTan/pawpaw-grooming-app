@@ -18434,6 +18434,132 @@ img.admin-customer-avatar { display: block; object-fit: cover; }
   }
 }
 
+/* Live Location Pill + 3-Service Quick Bar Below Hero */
+@keyframes homeHeroPing {
+  0% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.55); }
+  70% { box-shadow: 0 0 0 7px rgba(22, 163, 74, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
+}
+
+.home-quick-care-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin: 14px 0 4px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.home-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-size: clamp(9.5px, 2.5vw, 11px);
+  font-weight: 800;
+  letter-spacing: clamp(0.3px, 0.15vw, 0.85px);
+  text-transform: uppercase;
+  white-space: nowrap;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.home-live-pill > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #16a34a;
+  animation: homeHeroPing 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+  flex-shrink: 0;
+}
+
+.home-inline-rates {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.04);
+  padding: 7px 6px;
+  font-size: 12px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.home-inline-rate-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 12px;
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.home-inline-rate-item:not(:last-child) {
+  border-right: 1px solid var(--border);
+}
+
+.home-inline-rate-item:hover {
+  color: var(--accent);
+}
+
+.home-inline-rate-item strong {
+  color: var(--accent);
+  font-weight: 800;
+}
+
+@media (max-width: 720px) {
+  .home-quick-care-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 9px;
+    margin: 12px 0 4px;
+  }
+
+  .home-live-pill {
+    align-self: flex-start;
+    padding: 4px 10px;
+    font-size: 9.5px;
+  }
+
+  .home-inline-rates {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    padding: 7px 4px;
+    border-radius: 13px;
+    font-size: 11px;
+  }
+
+  .home-inline-rate-item {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 1px;
+    padding: 0 4px;
+  }
+
+  .home-inline-rate-item strong {
+    font-size: 11px;
+  }
+}
+
 
 
 

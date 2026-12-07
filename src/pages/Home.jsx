@@ -360,6 +360,20 @@ function HeroSlider() {
   const isHeroImagesLoading = heroImages === null
   const images = heroImages || []
 
+  const heroBoardingMin = useMemo(() => {
+    const list = [boardingSettings?.catDailyRate, boardingSettings?.dogDailyRate, boardingSettings?.otherDailyRate]
+      .map(Number)
+      .filter(r => r > 0)
+    return list.length ? Math.min(...list) : 600
+  }, [boardingSettings])
+
+  const heroWalkingMin = useMemo(() => {
+    const list = Array.isArray(walkingSettings?.durations) && walkingSettings.durations.length > 0
+      ? walkingSettings.durations.map(d => Number(d.price) || 0).filter(p => p > 0)
+      : [Number(walkingSettings?.rate30Min) || 199]
+    return list.length ? Math.min(...list) : 199
+  }, [walkingSettings])
+
   const next = () => {
     if (images.length) setCurrent(c => (c + 1) % images.length)
   }
@@ -758,87 +772,109 @@ function HeroSlider() {
           )}
         </div>
 
-        {/* 🪙 SuperCoins Loyalty Feature Card (Position 1 - Static) */}
-        {superCoinsSettings.enabled && (() => {
-          const userCoins = Math.max(0, Number(profile?.superCoins) || 0)
-          const coinVal = superCoinsSettings.coinValueInRupees || 1
-          return (
-            <div
-              onClick={() => setShowCoinsModal(true)}
-              style={{
-                margin: '12px 0 8px',
-                padding: '10px 14px',
-                borderRadius: '16px',
-                background: 'linear-gradient(135deg, #FFFDF5 0%, #FEF9C3 60%, #FFFBEB 100%)',
-                border: '1.2px solid #FDE68A',
-                boxShadow: '0 2px 10px rgba(217, 119, 6, 0.07)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '10px',
-                cursor: 'pointer',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                <div
-                  style={{
-                    width: '34px',
-                    height: '34px',
-                    borderRadius: '10px',
-                    background: '#FEF3C7',
-                    border: '1px solid #FCD34D',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: '18px',
-                    flexShrink: 0,
-                    boxShadow: '0 1px 3px rgba(245, 158, 11, 0.2)',
-                  }}
-                >
-                  🪙
-                </div>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <strong style={{ fontSize: '13px', color: '#78350F', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {user ? `Paw Paw SuperCoins (${userCoins})` : 'Paw Paw SuperCoins Loyalty'}
-                    </strong>
-                    <span style={{ fontSize: '10px', fontWeight: 800, background: '#FEF3C7', color: '#92400E', padding: '1px 7px', borderRadius: '999px', border: '1px solid #FDE68A', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                      {user ? `₹${userCoins * coinVal} OFF` : `${superCoinsSettings.earnPercentage}% CASHBACK`}
-                    </span>
-                  </div>
-                  <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#92400E', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {user
-                      ? `Save up to ${superCoinsSettings.maxRedeemPercentage}% on bookings · Tap to view passbook`
-                      : `Earn coins on Grooming, Walking & Boarding · 1 Coin = ₹1`}
-                  </p>
-                </div>
-              </div>
+        <div className="home-quick-care-bar">
+          <div className="home-live-pill">
+            <span className="home-pulse-dot" />
+            <span>Dhayari &amp; Narhe, Pune · All-In-One Pet Care</span>
+          </div>
 
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '2px',
-                  fontSize: '11.5px',
-                  fontWeight: 700,
-                  color: '#B45309',
-                  flexShrink: 0,
-                }}
-              >
-                <span>View</span>
-                <ChevronRight size={14} />
-              </div>
-            </div>
-          )
-        })()}
+          <div className="home-inline-rates" aria-label="Quick services & starting rates">
+            <Link to="/services" className="home-inline-rate-item">
+              <span>✂️ Grooming</span>
+              <strong>Salon/Home</strong>
+            </Link>
+            <Link to="/pet-boarding" className="home-inline-rate-item">
+              <span>🏠 Boarding</span>
+              <strong>₹{heroBoardingMin}+</strong>
+            </Link>
+            <Link to="/pet-walking" className="home-inline-rate-item">
+              <span>🐾 Walks</span>
+              <strong>₹{heroWalkingMin}+</strong>
+            </Link>
+          </div>
+        </div>
 
         <div className="mobile-hero-copy" key={`hero-copy-${current}`}>
           <div className="mobile-hero-text">
             <h1>{slideCopy.title} <span>{slideCopy.highlight}<PawPrint className="hero-title-paw" size={26} /></span></h1>
             <p>{slideCopy.sub}</p>
-            <div className="mobile-hero-location-pill">
-              <span>📍 Premium Pet Grooming & Boarding · Dhayari, Pune</span>
-            </div>
+
+            {/* 🪙 SuperCoins Loyalty Feature Card */}
+            {superCoinsSettings.enabled && (() => {
+              const userCoins = Math.max(0, Number(profile?.superCoins) || 0)
+              const coinVal = superCoinsSettings.coinValueInRupees || 1
+              return (
+                <div
+                  onClick={() => setShowCoinsModal(true)}
+                  style={{
+                    margin: '14px 0 2px',
+                    padding: '10px 14px',
+                    borderRadius: '16px',
+                    background: 'linear-gradient(135deg, #FFFDF5 0%, #FEF9C3 60%, #FFFBEB 100%)',
+                    border: '1.2px solid #FDE68A',
+                    boxShadow: '0 2px 10px rgba(217, 119, 6, 0.07)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    cursor: 'pointer',
+                    maxWidth: '500px',
+                    width: '100%',
+                    boxSizing: 'border-box',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                    <div
+                      style={{
+                        width: '34px',
+                        height: '34px',
+                        borderRadius: '10px',
+                        background: '#FEF3C7',
+                        border: '1px solid #FCD34D',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: '18px',
+                        flexShrink: 0,
+                        boxShadow: '0 1px 3px rgba(245, 158, 11, 0.2)',
+                      }}
+                    >
+                      🪙
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <strong style={{ fontSize: '13px', color: '#78350F', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {user ? `Paw Paw SuperCoins (${userCoins})` : 'Paw Paw SuperCoins Loyalty'}
+                        </strong>
+                        <span style={{ fontSize: '10px', fontWeight: 800, background: '#FEF3C7', color: '#92400E', padding: '1px 7px', borderRadius: '999px', border: '1px solid #FDE68A', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                          {user ? `₹${userCoins * coinVal} OFF` : `${superCoinsSettings.earnPercentage}% CASHBACK`}
+                        </span>
+                      </div>
+                      <span style={{ display: 'block', margin: '2px 0 0', fontSize: '11px', lineHeight: 1.35, color: '#92400E', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {user
+                          ? `Save up to ${superCoinsSettings.maxRedeemPercentage}% on bookings · Tap to view passbook`
+                          : `Earn coins on Grooming, Walking & Boarding · 1 Coin = ₹1`}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '2px',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      color: '#B45309',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <span>View</span>
+                    <ChevronRight size={14} />
+                  </div>
+                </div>
+              )
+            })()}
           </div>
           <div className="mobile-hero-actions">
             {!isGroomingClosed ? (
