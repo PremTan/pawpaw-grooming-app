@@ -7492,7 +7492,7 @@ img.admin-customer-avatar { display: block; object-fit: cover; }
   fill: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
-.mobile-hero-copy {
+.mobile-hero-slide-copy {
   animation: fadeUp 0.45s cubic-bezier(0.22,1,0.36,1) both;
 }
 

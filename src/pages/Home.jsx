@@ -795,10 +795,12 @@ function HeroSlider() {
           </div>
         </div>
 
-        <div className="mobile-hero-copy" key={`hero-copy-${current}`}>
+        <div className="mobile-hero-copy">
           <div className="mobile-hero-text">
-            <h1>{slideCopy.title} <span>{slideCopy.highlight}<PawPrint className="hero-title-paw" size={26} /></span></h1>
-            <p>{slideCopy.sub}</p>
+            <div className="mobile-hero-slide-copy" key={`hero-slide-copy-${current}`}>
+              <h1>{slideCopy.title} <span>{slideCopy.highlight}<PawPrint className="hero-title-paw" size={26} /></span></h1>
+              <p>{slideCopy.sub}</p>
+            </div>
 
             {/* 🪙 SuperCoins Loyalty Feature Card */}
             {superCoinsSettings.enabled && (() => {
