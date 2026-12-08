@@ -58,6 +58,7 @@ const AdminTeam = lazyWithRetry(() => import('./admin/AdminTeam'), 'AdminTeam')
 const AdminEarnings = lazyWithRetry(() => import('./admin/AdminEarnings'), 'AdminEarnings')
 const AdminShopPurchases = lazyWithRetry(() => import('./admin/AdminShopPurchases'), 'AdminShopPurchases')
 const AdminOffers = lazyWithRetry(() => import('./admin/AdminOffers'), 'AdminOffers')
+const AdminFeedback = lazyWithRetry(() => import('./admin/AdminFeedback'), 'AdminFeedback')
 
 function ScrollToTop() {
   const { pathname, search, hash } = useLocation()
@@ -171,6 +172,7 @@ export default function App() {
         <Route path="team" element={<AdminTeam />} />
         <Route path="shop-purchases" element={<AdminShopPurchases />} />
         <Route path="offers" element={<AdminOffers />} />
+        <Route path="feedback" element={<AdminFeedback />} />
       </Route>
 
       {/* Walker Portal — dedicated mobile view */}

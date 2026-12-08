@@ -5,6 +5,7 @@ import { collection, doc, getDoc, getDocs, query, orderBy, limit, where, updateD
 import { format } from 'date-fns'
 import { ADMIN_EMAIL, db } from '../firebase'
 import BrandLogo from '../components/BrandLogo'
+import SiteFeedbackModal from '../components/SiteFeedbackModal'
 import Toast from '../components/Toast'
 import { buildServiceCatalog } from '../utils/serviceCatalog'
 import { DEFAULT_FEATURES, normalizeFeature } from '../utils/siteContent'
@@ -23,7 +24,7 @@ import boardingDogAvatar from '../assets/boarding-dog-avatar.png'
 import boardingCatAvatar from '../assets/boarding-cat-avatar.png'
 import petWalkingHero from '../assets/pet-walking-hero.jpg'
 import petGroomingCroppedHero from '../assets/pet-grooming-cropped-hero.jpg'
-import { Calendar, MapPin, Phone, ChevronRight, ChevronDown, ChevronUp, Award, Clock, Shield, ShieldCheck, Star, ChevronLeft, ArrowRight, Images, X, Package, Scissors, Heart, ExternalLink, Home as HomeIcon, Store, Crown, BadgeCheck, Sparkles, PawPrint, Navigation, Instagram, Facebook, Youtube, Twitter, Linkedin, MessageCircle, Utensils, Footprints, Hotel, Users, Coins, History, ArrowDownLeft, ArrowUpRight, Check, HelpCircle, ReceiptText } from 'lucide-react'
+import { Calendar, MapPin, Phone, ChevronRight, ChevronDown, ChevronUp, Award, Clock, Shield, ShieldCheck, Star, ChevronLeft, ArrowRight, Images, X, Package, Scissors, Heart, ExternalLink, Home as HomeIcon, Store, Crown, BadgeCheck, Sparkles, PawPrint, Navigation, Instagram, Facebook, Youtube, Twitter, Linkedin, MessageCircle, Utensils, Footprints, Hotel, Users, Coins, History, ArrowDownLeft, ArrowUpRight, Check, HelpCircle, ReceiptText, Lightbulb, Globe, MessageSquareHeart } from 'lucide-react'
 import { DEFAULT_SUPERCOIN_SETTINGS, fetchSuperCoinSettings, getUserTier } from '../utils/superCoins'
 
 const HERO_FALLBACK_IMAGE = '/hero-fallback.jpg'
@@ -364,14 +365,16 @@ function HeroSlider() {
     const list = [boardingSettings?.catDailyRate, boardingSettings?.dogDailyRate, boardingSettings?.otherDailyRate]
       .map(Number)
       .filter(r => r > 0)
-    return list.length ? Math.min(...list) : 600
+    return list.length ? Math.min(...list) : null
   }, [boardingSettings])
 
   const heroWalkingMin = useMemo(() => {
-    const list = Array.isArray(walkingSettings?.durations) && walkingSettings.durations.length > 0
-      ? walkingSettings.durations.map(d => Number(d.price) || 0).filter(p => p > 0)
-      : [Number(walkingSettings?.rate30Min) || 199]
-    return list.length ? Math.min(...list) : 199
+    const fromDurations = Array.isArray(walkingSettings?.durations)
+      ? walkingSettings.durations.map(d => Number(d?.price) || 0).filter(p => p > 0)
+      : []
+    const fallbackWalkRate = Number(walkingSettings?.rate30Min) || 0
+    const list = fromDurations.length ? fromDurations : (fallbackWalkRate > 0 ? [fallbackWalkRate] : [])
+    return list.length ? Math.min(...list) : null
   }, [walkingSettings])
 
   const next = () => {
@@ -786,11 +789,11 @@ function HeroSlider() {
             </Link>
             <Link to="/pet-boarding" className="home-inline-rate-item">
               <span>🏠 Boarding</span>
-              <strong>₹{heroBoardingMin}+</strong>
+              <strong>{heroBoardingMin ? `₹${heroBoardingMin}+` : 'View Rates'}</strong>
             </Link>
             <Link to="/pet-walking" className="home-inline-rate-item">
               <span>🐾 Walks</span>
-              <strong>₹{heroWalkingMin}+</strong>
+              <strong>{heroWalkingMin ? `₹${heroWalkingMin}+` : 'View Plans'}</strong>
             </Link>
           </div>
         </div>
@@ -1967,6 +1970,8 @@ export default function Home() {
   const [galleryIndex, setGalleryIndex] = useState(0)
   const [galleryLightbox, setGalleryLightbox] = useState(null)
   const [reviewLightbox, setReviewLightbox] = useState(null)
+  const [feedbackModalOpen, setFeedbackModalOpen] = useState(false)
+  const [feedbackInitialType, setFeedbackInitialType] = useState('feature')
   const [features, setFeatures] = useState(() => cachedHomeSectionsData?.features || DEFAULT_FEATURES)
   const [packages, setPackages] = useState(() => cachedHomeSectionsData?.packages || [])
   const [adminPhone, setAdminPhone] = useState(() => cachedHomeSectionsData?.adminPhone || '')
@@ -3397,6 +3402,64 @@ export default function Home() {
           )}
         </div>
       </section>
+
+      {/* Compact Website Feedback, Feature Ideas & Website Making Banner */}
+      <section className="home-feedback-banner home-fade-up" aria-label="Website feedback and requests">
+        <div className="home-feedback-copy">
+          <div className="home-eyebrow-pill">
+            <Lightbulb size={13} /> Ideas, Feedback & Websites
+          </div>
+          <h2>Help Improve Our Site — Or Request a Website</h2>
+          <p>
+            Share feedback on our website, suggest a helpful feature you want added, or inquire about getting a custom website made for your business.
+          </p>
+          <div className="home-feedback-chips">
+            <button
+              type="button"
+              className="home-feedback-chip"
+              onClick={() => {
+                setFeedbackInitialType('feature')
+                setFeedbackModalOpen(true)
+              }}
+            >
+              <Lightbulb size={14} /> Suggest a Feature
+            </button>
+            <button
+              type="button"
+              className="home-feedback-chip"
+              onClick={() => {
+                setFeedbackInitialType('feedback')
+                setFeedbackModalOpen(true)
+              }}
+            >
+              <MessageSquareHeart size={14} /> Website Feedback
+            </button>
+            <button
+              type="button"
+              className="home-feedback-chip"
+              onClick={() => {
+                setFeedbackInitialType('website_making')
+                setFeedbackModalOpen(true)
+              }}
+            >
+              <Globe size={14} /> Make a Website
+            </button>
+          </div>
+        </div>
+        <div className="home-feedback-action">
+          <button
+            type="button"
+            className="btn btn-primary home-shine-btn"
+            onClick={() => {
+              setFeedbackInitialType('feature')
+              setFeedbackModalOpen(true)
+            }}
+          >
+            Share Idea / Request <ArrowRight size={16} />
+          </button>
+        </div>
+      </section>
+
       {/* WhatsApp float button */}
       <a href={`https://wa.me/${adminPhone}?text=${encodeURIComponent(`Hi ${shopName}, I'm interested in booking a service for my pet. Could you help me with more details?`)}`} target="_blank" rel="noopener noreferrer" className="whatsapp-btn" title="Chat on WhatsApp" aria-label="Chat on WhatsApp"><MessageCircle size={24} /></a>
 
@@ -3432,6 +3495,11 @@ export default function Home() {
           </div>
         </div>
       )}
+      <SiteFeedbackModal
+        open={feedbackModalOpen}
+        initialCategory={feedbackInitialType}
+        onClose={() => setFeedbackModalOpen(false)}
+      />
     </div>
   )
 }
