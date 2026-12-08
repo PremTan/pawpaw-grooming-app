@@ -5,6 +5,7 @@ import { MapPin, Phone, Mail, Clock, Instagram, Facebook, Youtube, Twitter, Link
 import { db } from '../firebase'
 import { fetchBusinessInfo, EMPTY_FOOTER_INFO, EMPTY_CONTACT_INFO } from '../utils/businessInfo'
 import BrandLogo from './BrandLogo'
+import SiteFeedbackModal from './SiteFeedbackModal'
 
 const SOCIAL_ICON_MAP = {
   instagram: <Instagram size={17} />,
@@ -28,6 +29,7 @@ export default function Footer() {
   const [footer, setFooter] = useState(EMPTY_FOOTER_INFO)
   const [contactInfo, setContactInfo] = useState(EMPTY_CONTACT_INFO)
   const [hoursText, setHoursText] = useState('')
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
 
   useEffect(() => {
     async function fetchFooter() {
@@ -57,6 +59,15 @@ export default function Footer() {
                   <Link to={link.to}><ChevronRight size={14} /> {link.label}</Link>
                 </li>
               ))}
+              <li>
+                <button
+                  type="button"
+                  className="footer-feedback-trigger"
+                  onClick={() => setFeedbackOpen(true)}
+                >
+                  <ChevronRight size={14} /> Feedback & Ideas
+                </button>
+              </li>
             </ul>
           </section>
 
@@ -93,6 +104,11 @@ export default function Footer() {
           </div>
         </div>
       </div>
+
+      <SiteFeedbackModal
+        open={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+      />
     </footer>
   )
 }

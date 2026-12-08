@@ -185,6 +185,15 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isAdmin();
     }
+
+    match /siteFeedback/{id} {
+      allow create: if request.resource.data.message is string
+                    && request.resource.data.message.size() >= 6
+                    && request.resource.data.message.size() <= 2000
+                    && request.resource.data.status == 'new'
+                    && request.resource.data.type in ['feature', 'feedback', 'website_making'];
+      allow read, update, delete: if isAdmin();
+    }
   }
 }
 
