@@ -13,7 +13,10 @@ function formatFcmError(prefix, err) {
   return `${prefix}:${msg}`.slice(0, 90)
 }
 
-export async function registerFcmToken(user) {
+const FCM_REG_CACHE_KEY = 'pawpaw_fcm_registered_v1'
+const FCM_REG_TTL_MS = 12 * 60 * 60 * 1000 // 12 hours
+
+export async function registerFcmToken(user, { force = false } = {}) {
   if (!user?.uid || !vapidKey) return { ok: false, reason: !vapidKey ? 'missing-vapid-key' : 'missing-user' }
   if (!('serviceWorker' in navigator) || !('Notification' in window)) return { ok: false, reason: 'unsupported-browser' }
 
@@ -32,6 +35,26 @@ export async function registerFcmToken(user) {
 
   if (permission !== 'granted') return { ok: false, reason: permission }
 
+  const userEmail = (user.email || '').toLowerCase().trim()
+
+  // Short-circuit if same user already registered a token in the last 12 hours
+  if (!force && typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(FCM_REG_CACHE_KEY)
+      if (raw) {
+        const cached = JSON.parse(raw)
+        if (
+          cached?.uid === user.uid &&
+          cached?.email === userEmail &&
+          cached?.token &&
+          Date.now() - Number(cached.ts || 0) < FCM_REG_TTL_MS
+        ) {
+          return { ok: true, token: cached.token, cached: true }
+        }
+      }
+    } catch {}
+  }
+
   let registration
   try {
     registration = await navigator.serviceWorker.register(swPath)
@@ -48,8 +71,6 @@ export async function registerFcmToken(user) {
     token = await getToken(messaging, { vapidKey, serviceWorkerRegistration: registration })
   } catch (err) {
     console.warn('FCM token fetch initial attempt failed:', err)
-    // If a subscription with a different VAPID key already exists (DOMException code 15: InvalidAccessError),
-    // unsubscribe the stale subscription and get a fresh token with the current environment's vapidKey.
     try {
       const existingSub = await registration.pushManager?.getSubscription().catch(() => null)
       if (existingSub) {
@@ -65,7 +86,6 @@ export async function registerFcmToken(user) {
 
   if (!token) return { ok: false, reason: 'empty-token' }
 
-  const userEmail = (user.email || '').toLowerCase().trim()
   const envAdminEmail = (ADMIN_EMAIL || '').toLowerCase().trim()
   const isStandalone = typeof window !== 'undefined' && (
     window.matchMedia('(display-mode: standalone)').matches ||
@@ -73,10 +93,24 @@ export async function registerFcmToken(user) {
   )
   const platformStr = `${navigator.userAgent || ''} | mode:${isStandalone ? 'standalone' : 'browser'}`
 
+  // Skip server/Firestore writes if exact same token & user already persisted recently
+  if (!force && typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(FCM_REG_CACHE_KEY)
+      if (raw) {
+        const cached = JSON.parse(raw)
+        if (cached?.uid === user.uid && cached?.email === userEmail && cached?.token === token) {
+          localStorage.setItem(FCM_REG_CACHE_KEY, JSON.stringify({ ...cached, ts: Date.now() }))
+          return { ok: true, token, cached: true }
+        }
+      }
+    } catch {}
+  }
+
   // 1. Primary: Register token via server-side Admin SDK endpoint
-  // Bypasses Firestore client-side security rules, cleanly handles multi-user/switching accounts
+  let serverSaved = false
   try {
-    await fetch('/api/send-push', {
+    const resp = await fetch('/api/send-push', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -87,24 +121,38 @@ export async function registerFcmToken(user) {
         platform: platformStr,
       }),
     })
+    serverSaved = resp.ok
   } catch (apiErr) {
     console.warn('FCM token server register attempt failed:', apiErr)
   }
 
-  // 2. Secondary: Dual-write via client Firestore SDK
-  try {
-    const tokenRef = doc(db, 'fcmTokens', token)
-    await setDoc(tokenRef, {
-      token,
-      userId: user.uid,
-      userEmail,
-      isAdmin: userEmail === envAdminEmail && envAdminEmail !== '',
-      active: true,
-      platform: platformStr,
-      updatedAt: serverTimestamp(),
-    }, { merge: true })
-  } catch (err) {
-    console.warn('FCM token client Firestore write warning:', err)
+  // 2. Fallback only if server Admin SDK write failed (avoids duplicate read/write on every mount)
+  if (!serverSaved) {
+    try {
+      const tokenRef = doc(db, 'fcmTokens', token)
+      await setDoc(tokenRef, {
+        token,
+        userId: user.uid,
+        userEmail,
+        isAdmin: userEmail === envAdminEmail && envAdminEmail !== '',
+        active: true,
+        platform: platformStr,
+        updatedAt: serverTimestamp(),
+      }, { merge: true })
+    } catch (err) {
+      console.warn('FCM token client Firestore write warning:', err)
+    }
+  }
+
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(FCM_REG_CACHE_KEY, JSON.stringify({
+        uid: user.uid,
+        email: userEmail,
+        token,
+        ts: Date.now(),
+      }))
+    } catch {}
   }
 
   return { ok: true, token }

@@ -6,6 +6,7 @@ import {
   collection,
   doc,
   getDocs,
+  limit,
   orderBy,
   query,
   serverTimestamp,
@@ -405,7 +406,6 @@ export default function AdminBoarding() {
     if (isFresh && !isBackground) {
       setBookings(cachedBoardingData)
       setLoading(false)
-      fetchBoardings(true)
       return
     }
 
@@ -418,16 +418,16 @@ export default function AdminBoarding() {
     }, 4500)
 
     try {
-      const q = query(collection(db, 'boardingBookings'), orderBy('createdAt', 'desc'))
+      const q = query(collection(db, 'boardingBookings'), orderBy('createdAt', 'desc'), limit(250))
       const snap = await getDocs(q)
       const rows = snap.docs.map(d => ({ id: d.id, ...d.data() }))
       setBookings(rows)
       cachedBoardingData = rows
       cachedBoardingTime = Date.now()
-      syncBoardingLiveStats(db, rows).catch(() => {})
+      syncBoardingLiveStats(db, rows).catch(() => { })
     } catch {
       try {
-        const snap2 = await getDocs(collection(db, 'boardingBookings'))
+        const snap2 = await getDocs(query(collection(db, 'boardingBookings'), limit(250)))
         const r = snap2.docs.map(d => ({ id: d.id, ...d.data() }))
         r.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0))
         setBookings(r)
@@ -883,7 +883,7 @@ export default function AdminBoarding() {
             await updateDoc(doc(db, 'boardingBookings', checkoutModal.id), {
               superCoinsCredited: true,
               superCoinsEarned: earnedCoins
-            }).catch(() => {})
+            }).catch(() => { })
           }
         } catch (scErr) {
           console.warn('SuperCoins credit failed:', scErr)

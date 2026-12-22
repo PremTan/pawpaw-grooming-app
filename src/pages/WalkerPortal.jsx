@@ -4,6 +4,7 @@ import { useSearchParams, useNavigate, Link } from 'react-router-dom'
 import {
   collection,
   doc,
+  limit,
   query,
   where,
   onSnapshot,
@@ -53,9 +54,12 @@ import {
   AlertOctagon,
   PhoneCall,
   ShieldAlert,
+  Download,
 } from 'lucide-react'
 import LiveWalkTrackerMap from '../components/LiveWalkTrackerMap'
 import Toast from '../components/Toast'
+import PWAInstallModal from '../components/PWAInstallModal'
+import { usePWAInstall } from '../hooks/usePWAInstall'
 import { uploadToCloudinary } from '../utils/cloudinary'
 import { validateImageFile } from '../utils/imageCompression'
 import {
@@ -115,6 +119,7 @@ export default function WalkerPortal() {
 
   // Primary navigation tabs: 'live' (Active Walk + Recent 5) | 'all_walks' (Dedicated All Assigned Walks)
   const [mainPortalTab, setMainPortalTab] = useState('live')
+  const { canShowInstall, showIOSModal, setShowIOSModal, promptInstall } = usePWAInstall()
 
   // Session & Auth state
   const [session, setSession] = useState(() => getSavedWalkerSession())
@@ -256,6 +261,9 @@ export default function WalkerPortal() {
   }, [session?.walkerId, session?.sessionId])
 
   // 3. Real-time Walks Subscription for current walker
+  const activeWalkIdRef = useRef(activeWalkId)
+  activeWalkIdRef.current = activeWalkId
+
   useEffect(() => {
     if (!session?.walkerId) {
       setWalks([])
@@ -266,7 +274,8 @@ export default function WalkerPortal() {
     setLoadingWalks(true)
     const q1 = query(
       collection(db, 'walkingBookings'),
-      where('assignedTeamMemberId', '==', session.walkerId)
+      where('assignedTeamMemberId', '==', session.walkerId),
+      limit(80)
     )
 
     const unsub = onSnapshot(
@@ -283,9 +292,10 @@ export default function WalkerPortal() {
         setWalks(list)
         setLoadingWalks(false)
 
-        // Detect if any walk is currently IN_PROGRESS
+        // Detect if any walk is currently IN_PROGRESS without re-subscribing the listener
         const inProgress = list.find(w => w.status === WALKING_STATUS.IN_PROGRESS)
-        if (inProgress && (!activeWalkId || activeWalkId === inProgress.id)) {
+        const currentActiveId = activeWalkIdRef.current
+        if (inProgress && (!currentActiveId || currentActiveId === inProgress.id)) {
           setActiveWalkId(inProgress.id)
           if (Array.isArray(inProgress.routeTrail)) {
             setRouteTrail(inProgress.routeTrail)
@@ -303,7 +313,7 @@ export default function WalkerPortal() {
     )
 
     return () => unsub()
-  }, [session?.walkerId, activeWalkId])
+  }, [session?.walkerId])
 
   // 4. Real-time Assignment Notifications Listener
   useEffect(() => {
@@ -312,7 +322,8 @@ export default function WalkerPortal() {
     const q = query(
       collection(db, 'walkerNotifications'),
       where('walkerId', '==', session.walkerId),
-      where('read', '==', false)
+      where('read', '==', false),
+      limit(25)
     )
 
     const unsub = onSnapshot(q, (snapshot) => {
@@ -1810,11 +1821,36 @@ export default function WalkerPortal() {
             </button>
           </form>
 
-          <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid var(--border, #F0EAE1)', fontSize: '12px', color: 'var(--muted, #7E7067)' }}>
+          <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid var(--border, #F0EAE1)', fontSize: '12px', color: 'var(--muted, #7E7067)', display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center' }}>
             <span>First time using the portal? Ask Paw Paw Admin to send your WhatsApp setup link.</span>
+            {canShowInstall && (
+              <button
+                type="button"
+                onClick={promptInstall}
+                className="nav-install-btn"
+                aria-label="Install Walker App"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  background: 'var(--accent-bg, #FFF9ED)',
+                  border: '1px solid var(--accent-border, #F2D99E)',
+                  color: 'var(--accent, #C08820)',
+                  borderRadius: '999px',
+                  padding: '8px 16px',
+                  fontSize: '12.5px',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                <Download size={14} /> Install Walker App
+              </button>
+            )}
           </div>
 
         </div>
+        <PWAInstallModal isOpen={showIOSModal} onClose={() => setShowIOSModal(false)} />
       </div>
     )
   }
@@ -1874,26 +1910,51 @@ export default function WalkerPortal() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleLogout}
-          title="Log out of Walker Portal"
-          style={{
-            background: 'none',
-            border: '1px solid var(--border, #F0EAE1)',
-            borderRadius: '999px',
-            padding: '6px 12px',
-            fontSize: '11.5px',
-            color: 'var(--muted, #7E7067)',
-            fontWeight: 800,
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '4px',
-          }}
-        >
-          <LogOut size={13} /> Log Out
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+          {canShowInstall && (
+            <button
+              type="button"
+              onClick={promptInstall}
+              title="Install Walker App"
+              aria-label="Install Walker App"
+              style={{
+                background: 'var(--accent-bg, #FFF9ED)',
+                border: '1px solid var(--accent-border, #F2D99E)',
+                borderRadius: '999px',
+                padding: '6px 11px',
+                fontSize: '11.5px',
+                color: 'var(--accent, #C08820)',
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+              }}
+            >
+              <Download size={13} /> Install
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleLogout}
+            title="Log out of Walker Portal"
+            style={{
+              background: 'none',
+              border: '1px solid var(--border, #F0EAE1)',
+              borderRadius: '999px',
+              padding: '6px 12px',
+              fontSize: '11.5px',
+              color: 'var(--muted, #7E7067)',
+              fontWeight: 800,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+            }}
+          >
+            <LogOut size={13} /> Log Out
+          </button>
+        </div>
       </header>
 
       {/* Primary Portal Navigation Tabs (Active Walk vs My Assigned Walks) */}
@@ -3185,6 +3246,7 @@ export default function WalkerPortal() {
           )
         })()}
       </main>
+      <PWAInstallModal isOpen={showIOSModal} onClose={() => setShowIOSModal(false)} />
     </div>
   )
 }

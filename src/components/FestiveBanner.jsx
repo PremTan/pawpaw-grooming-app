@@ -2,7 +2,6 @@
 import { useEffect, useState, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { doc, onSnapshot } from 'firebase/firestore'
 import { db } from '../firebase'
 import { fetchActiveOffers } from '../utils/offers'
 import { Sparkles, Tag, ArrowRight, X, Check, Gift, Copy } from 'lucide-react'
@@ -46,34 +45,23 @@ export default function FestiveBanner() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    const unsub = onSnapshot(doc(db, 'settings', 'offers'), (snap) => {
-      let list = []
-      if (snap.exists()) {
-        const data = snap.data()
-        list = Array.isArray(data?.list) ? data.list : []
-      }
-      processOfferList(list)
-    }, () => {
-      fetchActiveOffers(db).then(list => processOfferList(list)).catch(() => {
+    let active = true
+    fetchActiveOffers(db)
+      .then((valid) => {
+        if (!active) return
+        const list = Array.isArray(valid) ? valid : []
+        setBannerOffers(list)
+        setAllOffers(list)
+      })
+      .catch(() => {
+        if (!active) return
         setBannerOffers([])
         setAllOffers([])
       })
-    })
 
-    function processOfferList(list) {
-      const today = new Date().toISOString().slice(0, 10)
-      const valid = list.filter(o => {
-        if (!o || o.isActive === false) return false
-        if (o.validFrom && o.validFrom > today) return false
-        if (o.validUntil && o.validUntil < today) return false
-        return true
-      })
-
-      setBannerOffers(valid)
-      setAllOffers(valid)
+    return () => {
+      active = false
     }
-
-    return () => unsub()
   }, [])
 
   // Body scroll lock when modal is open

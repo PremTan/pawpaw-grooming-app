@@ -12,7 +12,7 @@ import { useAuth } from '../context/AuthContext'
 import { useNotifications } from '../context/NotificationContext'
 import { db } from '../firebase'
 import { syncPublicStats } from '../utils/publicStats'
-import { BOOKING_STATUS, buildWhatsAppMessage } from '../utils/services'
+import { BOOKING_STATUS, buildWhatsAppMessage, formatSlot, normalizeSlotString } from '../utils/services'
 import { fetchBusinessInfo } from '../utils/businessInfo'
 import { fetchBookingSettings, getAvailabilityForDate, getBookingTypeLabel } from '../utils/bookingSettings'
 import { buildServiceCatalog } from '../utils/serviceCatalog'
@@ -64,22 +64,6 @@ const formatDateTime = (value) => {
   const date = value?.toDate ? value.toDate() : value instanceof Date ? value : null
   if (!date) return '-'
   return date.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\b(am|pm)\b/i, value => value.toUpperCase())
-}
-
-const formatSlot = (value) => {
-  const text = String(value || '').trim()
-  let match = text.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i)
-  if (match) {
-    let hour = Number(match[1])
-    const minute = Number(match[2])
-    const suffix = match[3].toUpperCase()
-    if (suffix === 'PM' && hour !== 12) hour += 12
-    if (suffix === 'AM' && hour === 12) hour = 0
-    return formatDateTime(new Date(2000, 0, 1, hour, minute)).replace(/^\d+ \w+ \d+,\s*/, '')
-  }
-  match = text.match(/^(\d{1,2}):(\d{2})$/)
-  if (!match) return text || '-'
-  return formatDateTime(new Date(2000, 0, 1, Number(match[1]), Number(match[2]))).replace(/^\d+ \w+ \d+,\s*/, '')
 }
 
 const formatAppointmentStart = (booking) => formatDateTime(parseAppointmentStart(booking))
@@ -230,8 +214,6 @@ export default function AdminBookings() {
       setHasMore(Boolean(cachedBookingsData.hasMore))
       setLastVisibleDoc(cachedBookingsData.lastVisibleDoc || null)
       setLoading(false)
-      // Background revalidation
-      fetchBookings(true)
       return
     }
 
@@ -264,8 +246,6 @@ export default function AdminBookings() {
       cachedBookingsTime = Date.now()
       clearTimeout(safetyTimer)
       setLoading(false)
-      // Sync public stats in the background without blocking the UI
-      syncPublicStats(db).catch(() => {})
     } catch {
       try {
         const [snap, serviceSnap] = await Promise.all([
@@ -291,7 +271,6 @@ export default function AdminBookings() {
         cachedBookingsTime = Date.now()
         clearTimeout(safetyTimer)
         setLoading(false)
-        syncPublicStats(db).catch(() => {})
       } catch {
         clearTimeout(safetyTimer)
         setLoading(false)
@@ -429,7 +408,8 @@ export default function AdminBookings() {
         const q = query(
           collection(db, 'bookings'),
           where('date', '==', rescheduleDate),
-          where('status', 'in', [BOOKING_STATUS.PENDING, BOOKING_STATUS.CONFIRMED, BOOKING_STATUS.COMPLETED])
+          where('status', 'in', [BOOKING_STATUS.PENDING, BOOKING_STATUS.CONFIRMED, BOOKING_STATUS.COMPLETED]),
+          limit(50)
         )
         const snap = await getDocs(q)
         const slotCounts = {}
@@ -631,18 +611,20 @@ export default function AdminBookings() {
       return Number.isNaN(date.getTime()) ? null : date
     })() : null
 
+    const normalizedNewSlot = normalizeSlotString(rescheduleSlot)
+    const normalizedPrevSlot = normalizeSlotString(previousSlot)
     setReschedulingId(rescheduleTarget.id)
     try {
       const patch = {
         date: rescheduleDate,
-        slot: rescheduleSlot,
+        slot: normalizedNewSlot,
         status: 'pending',
         updatedAt: serverTimestamp(),
         rescheduleCount: Number(rescheduleTarget.rescheduleCount || 0) + 1,
         rescheduledAt: serverTimestamp(),
         rescheduledBy: 'admin',
         previousDate,
-        previousSlot,
+        previousSlot: normalizedPrevSlot,
         rescheduleHistory: [
           ...(Array.isArray(rescheduleTarget.rescheduleHistory) ? rescheduleTarget.rescheduleHistory : []),
           {
@@ -730,7 +712,7 @@ export default function AdminBookings() {
           await sendNotification(b.userId, {
             userEmail: b.userEmail || b.customerEmail || b.email || '',
             title: status === 'confirmed' ? 'Booking approved' : 'Booking cancelled',
-            message: `${b.serviceName} on ${b.date} at ${b.slot} - ${msgs[status]}`,
+            message: `${b.serviceName} on ${b.date} at ${formatSlot(b.slot)} - ${msgs[status]}`,
             type: status,
             bookingId: b.id,
             actionUrl: '/my-bookings',
@@ -2438,6 +2420,7 @@ function BookingDetailModal({ booking, adminWhatsappNumber, shopName, updating, 
       ? currentServiceNames.join(', ')
       : selectedPackages.map(pkg => pkg.name).join(', ')
 
+    const normalizedEditSlot = normalizeSlotString(editSlot)
     const selectedAssignee = assigneeOptions.find(item => item.id === editAssignedTeamMemberId) || ownerAssignee
     const patch = {
       serviceId: editServiceIds[0] || '',
@@ -2449,12 +2432,12 @@ function BookingDetailModal({ booking, adminWhatsappNumber, shopName, updating, 
       bookingType: editBookingType,
       address: editBookingType === 'home' ? editAddress : '',
       date: editDate,
-      slot: editSlot,
+      slot: normalizedEditSlot,
       amountCollected: parseFloat(editAmountCollected) || 0,
       visitCharge: parseFloat(editVisitCharge) || 0,
       ...buildAssigneePatch(selectedAssignee),
     }
-    const startDate = parseAppointmentStart({ date: editDate, slot: editSlot })
+    const startDate = parseAppointmentStart({ date: editDate, slot: normalizedEditSlot })
     if (startDate) patch.bookingStartAt = Timestamp.fromDate(startDate)
     await onSave(booking.id, patch)
   }

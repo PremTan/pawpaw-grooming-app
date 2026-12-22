@@ -98,7 +98,17 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'Missing token or userId' })
       }
       const cleanEmail = String(userEmail || '').trim().toLowerCase()
+      const cleanPlatform = String(platform || '')
       const now = new Date()
+
+      const existingSnap = await tokensCol.doc(token).get()
+      const existingData = existingSnap.exists ? existingSnap.data() : null
+      const alreadyFresh =
+        existingData &&
+        existingData.active === true &&
+        existingData.userId === userId &&
+        existingData.userEmail === cleanEmail &&
+        existingData.platform === cleanPlatform
 
       await tokensCol.doc(token).set({
         token,
@@ -106,29 +116,33 @@ export default async function handler(req, res) {
         userEmail: cleanEmail,
         isAdmin: cleanEmail === ENV_ADMIN_EMAIL && ENV_ADMIN_EMAIL !== '',
         active: true,
-        platform: String(platform || ''),
+        platform: cleanPlatform,
         updatedAt: now,
       }, { merge: true })
 
-      // Deactivate older tokens for this user on the same platform to avoid duplicate pushes
-      try {
-        const userTokensSnap = await tokensCol.where('userId', '==', userId).get()
-        const batch = firestore.batch()
-        let pruned = 0
-        userTokensSnap.forEach(dSnap => {
-          if (dSnap.id !== token) {
-            const d = dSnap.data()
-            if (d.active !== false && (!platform || d.platform === platform)) {
-              batch.update(dSnap.ref, { active: false, deactivatedAt: now })
-              pruned++
+      // Only prune older tokens for this user when a brand-new or reassigned token registers
+      if (!alreadyFresh) {
+        try {
+          const userTokensSnap = await tokensCol
+            .where('userId', '==', userId)
+            .get()
+          const batch = firestore.batch()
+          let pruned = 0
+          userTokensSnap.forEach(dSnap => {
+            if (dSnap.id !== token) {
+              const d = dSnap.data()
+              if (d.active !== false && (!cleanPlatform || d.platform === cleanPlatform)) {
+                batch.update(dSnap.ref, { active: false, deactivatedAt: now })
+                pruned++
+              }
             }
+          })
+          if (pruned > 0) {
+            await batch.commit()
           }
-        })
-        if (pruned > 0) {
-          await batch.commit()
+        } catch (pruneErr) {
+          console.warn('[send-push] Token cleanup on register error:', pruneErr)
         }
-      } catch (pruneErr) {
-        console.warn('[send-push] Token cleanup on register error:', pruneErr)
       }
 
       return res.status(200).json({ success: true, message: 'FCM token registered in Firestore' })
@@ -162,23 +176,17 @@ export default async function handler(req, res) {
       // Broadcast to all active customer devices
       queries.push(tokensCol.where('active', '==', true).get())
     } else if (isAdminTarget) {
-      // Admin target tokens:
-      // 1) All devices registered with isAdmin: true
-      // 2) Any device registered with the active admin email from env (dev or prod)
-      // 3) Any device registered with the target admin email passed in request
+      // Admin target tokens consolidated into at most 2 single-field-index queries (active checked in addDocsTokens)
       queries.push(tokensCol.where('isAdmin', '==', true).get())
-      if (ENV_ADMIN_EMAIL) {
-        queries.push(tokensCol.where('userEmail', '==', ENV_ADMIN_EMAIL).get())
+      const adminEmails = Array.from(new Set([
+        ENV_ADMIN_EMAIL,
+        targetEmail,
+        'vishalshedge770@gmail.com',
+        'premtandalekar12345@gmail.com',
+      ].filter(Boolean)))
+      if (adminEmails.length > 0) {
+        queries.push(tokensCol.where('userEmail', 'in', adminEmails).get())
       }
-      if (targetEmail && targetEmail !== ENV_ADMIN_EMAIL) {
-        queries.push(tokensCol.where('userEmail', '==', targetEmail).get())
-      }
-      const KNOWN_ADMINS = ['vishalshedge770@gmail.com', 'premtandalekar12345@gmail.com']
-      KNOWN_ADMINS.forEach(email => {
-        if (email !== ENV_ADMIN_EMAIL && email !== targetEmail) {
-          queries.push(tokensCol.where('userEmail', '==', email).get())
-        }
-      })
     } else {
       // Customer / User target tokens:
       // Match active devices registered for this user by userId or email

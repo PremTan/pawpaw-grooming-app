@@ -154,10 +154,12 @@ export default function Navbar() {
 
   useEffect(() => {
     let active = true
+    let latestSettings = null
 
     async function fetchStatus() {
       try {
         const settings = await fetchBookingSettings(db)
+        latestSettings = settings
         if (active) setWorkingStatus(getWorkingStatus(settings))
       } catch (err) {
         console.warn('Using default store status:', err)
@@ -165,7 +167,12 @@ export default function Navbar() {
     }
 
     fetchStatus()
-    const timer = setInterval(fetchStatus, 60000)
+    // Recompute open/closed indicator every 60s in memory without re-reading Firestore
+    const timer = setInterval(() => {
+      if (active && latestSettings) {
+        setWorkingStatus(getWorkingStatus(latestSettings))
+      }
+    }, 60000)
 
     return () => {
       active = false

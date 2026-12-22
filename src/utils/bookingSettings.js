@@ -146,7 +146,8 @@ export function countOpenDays(settings) {
 }
 let cachedBookingSettings = null
 let cachedBookingSettingsTime = 0
-const CACHE_TTL_MS = 5 * 1000
+const CACHE_TTL_MS = 5 * 60 * 1000
+const BOOKING_SETTINGS_TS_KEY = 'pawpaw_cached_booking_settings_ts'
 
 export function getCachedBookingSettings() {
   if (cachedBookingSettings) return cachedBookingSettings
@@ -155,7 +156,9 @@ export function getCachedBookingSettings() {
       const saved = localStorage.getItem('pawpaw_cached_booking_settings')
       if (saved) {
         const parsed = JSON.parse(saved)
+        const savedTs = Number(localStorage.getItem(BOOKING_SETTINGS_TS_KEY) || 0)
         cachedBookingSettings = parsed
+        if (savedTs > 0) cachedBookingSettingsTime = savedTs
         return parsed
       }
     } catch {}
@@ -169,14 +172,18 @@ export function clearBookingSettingsCache() {
   if (typeof window !== 'undefined') {
     try {
       localStorage.removeItem('pawpaw_cached_booking_settings')
+      localStorage.removeItem(BOOKING_SETTINGS_TS_KEY)
     } catch {}
   }
 }
 
 export async function fetchBookingSettings(db, forceRefresh = false) {
   const now = Date.now()
-  if (!forceRefresh && cachedBookingSettings && (now - cachedBookingSettingsTime < CACHE_TTL_MS)) {
-    return cachedBookingSettings
+  if (!forceRefresh) {
+    if (!cachedBookingSettings) getCachedBookingSettings()
+    if (cachedBookingSettings && (now - cachedBookingSettingsTime < CACHE_TTL_MS)) {
+      return cachedBookingSettings
+    }
   }
   try {
     const snap = await getDoc(doc(db, 'settings', 'bookingSettings'))
@@ -237,6 +244,7 @@ export async function fetchBookingSettings(db, forceRefresh = false) {
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem('pawpaw_cached_booking_settings', JSON.stringify(normalized))
+        localStorage.setItem(BOOKING_SETTINGS_TS_KEY, String(now))
       } catch {}
     }
     return normalized

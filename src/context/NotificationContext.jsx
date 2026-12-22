@@ -1,7 +1,7 @@
 // src/context/NotificationContext.jsx
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import {
-  collection, query, where, onSnapshot,
+  collection, query, where, limit, onSnapshot,
   addDoc, updateDoc, doc, serverTimestamp, writeBatch
 } from 'firebase/firestore'
 import { ADMIN_EMAIL, db } from '../firebase'
@@ -139,13 +139,13 @@ export function NotificationProvider({ children }) {
   }
 
   useEffect(() => {
-    // Register FCM device push token for logged-in user (both Admin and regular customers)
-    if (!user || !canUseBrowserNotifications()) return
+    // Register FCM device push token once per uid session/TTL window
+    if (!user?.uid || !canUseBrowserNotifications()) return
     registerFcmToken(user).then(result => setFcmStatus(result.ok ? 'registered' : result.reason)).catch(err => {
       console.warn('FCM registration failed:', err)
       setFcmStatus(err?.code || err?.message || 'error')
     })
-  }, [user])
+  }, [user?.uid])
 
   useEffect(() => {
     let unsubscribe = () => {}
@@ -212,7 +212,7 @@ export function NotificationProvider({ children }) {
     }
 
     const listen = (key, field, value) => onSnapshot(
-      query(collection(db, 'notifications'), where(field, '==', value)),
+      query(collection(db, 'notifications'), where(field, '==', value), limit(40)),
       snap => {
         sources[key] = snap.docs.map(d => ({ id: d.id, ...d.data() }))
         loadedSourcesRef.current.add(key)
@@ -238,7 +238,7 @@ export function NotificationProvider({ children }) {
       unsubs.forEach(unsub => unsub())
       loadedSourcesRef.current = new Set()
     }
-  }, [user, isAdmin])
+  }, [user?.uid, user?.email, isAdmin])
 
   const requestBrowserPermission = async () => {
     if (!canUseBrowserNotifications()) {
@@ -247,7 +247,7 @@ export function NotificationProvider({ children }) {
       return 'unsupported'
     }
 
-    const result = await registerFcmToken(user)
+    const result = await registerFcmToken(user, { force: true })
     setBrowserPermission(window.Notification.permission)
     setFcmStatus(result.ok ? 'registered' : result.reason)
     return window.Notification.permission

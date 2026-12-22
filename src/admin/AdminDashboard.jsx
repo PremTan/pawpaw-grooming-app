@@ -1,6 +1,6 @@
 // src/admin/AdminDashboard.jsx
 import { useEffect, useMemo, useState, lazy, Suspense } from 'react'
-import { collection, getDocs, doc, setDoc, serverTimestamp } from 'firebase/firestore'
+import { collection, getDocs, doc, limit, query, setDoc, serverTimestamp } from 'firebase/firestore'
 import { Link, useSearchParams } from 'react-router-dom'
 import { format, startOfToday } from 'date-fns'
 import { ArrowRight, ArrowUpRight, Calendar, CalendarCheck, CheckCircle2, Clock, IndianRupee, Plus, Settings, TrendingUp, XCircle } from 'lucide-react'
@@ -8,7 +8,7 @@ import Spinner from '../components/Spinner'
 import Toast from '../components/Toast'
 import { useAuth } from '../context/AuthContext'
 import { db } from '../firebase'
-import { calculatePublicStats } from '../utils/publicStats'
+import { syncPublicStats } from '../utils/publicStats'
 import { fetchBookingSettings } from '../utils/bookingSettings'
 import RevenueTrendChart from './RevenueTrendChart'
 import CustomerOverviewDonut from './CustomerOverviewDonut'
@@ -125,8 +125,6 @@ export default function AdminDashboard() {
     if (isFresh && !isBackground) {
       setData(cachedDashboardState.data)
       setLoading(false)
-      // Background revalidation
-      fetchData(true)
       return
     }
 
@@ -484,32 +482,8 @@ export default function AdminDashboard() {
       }
       cachedDashboardTime = Date.now()
 
-      // Step 2: Lazy background tasks (adminUid, reviews, publicStats)
-      setTimeout(() => {
-        if (user?.uid) {
-          setDoc(doc(db, 'settings', 'general'), { adminUid: user.uid }, { merge: true }).catch(() => {})
-        }
-
-        // Lazy load reviews & settings to update publicStats without blocking dashboard
-        Promise.all([
-          fetchBookingSettings(db),
-          getDocs(collection(db, 'reviews')).catch(() => ({ docs: [] }))
-        ]).then(([settings, rSnap]) => {
-          const reviews = rSnap.docs.map(d => d.data())
-          const publicStats = calculatePublicStats(rawGrooming, reviews, settings)
-          return Promise.all([
-            setDoc(doc(db, 'settings', 'homeStats'), { ...publicStats, updatedAt: serverTimestamp() }, { merge: true }),
-            setDoc(doc(db, 'settings', 'general'), {
-              publicStats,
-              totalBookings: publicStats.totalBookings,
-              totalReviews: publicStats.totalReviews,
-              avgRating: publicStats.avgRating,
-              daysOpen: publicStats.daysOpen,
-              statsUpdatedAt: serverTimestamp(),
-            }, { merge: true }),
-          ])
-        }).catch(() => {})
-      }, 30)
+      // Step 2: Update cached public stats cleanly at most once per 30 mins without extra bookings scan
+      syncPublicStats(db, { bookings: rawGrooming }).catch(() => {})
 
     } catch (err) {
       console.error('Error fetching admin dashboard:', err)

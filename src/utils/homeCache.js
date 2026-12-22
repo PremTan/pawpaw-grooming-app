@@ -21,6 +21,18 @@ export function getHomeCache(key, fallback = null) {
   }
 }
 
+export function isHomeCacheFresh(key, maxAgeMs = 3 * 60 * 1000) {
+  if (typeof window === 'undefined') return false
+  try {
+    const raw = localStorage.getItem(CACHE_PREFIX + key)
+    if (!raw) return false
+    const parsed = JSON.parse(raw)
+    return Boolean(parsed && parsed.data !== undefined && parsed.savedAt && (Date.now() - Number(parsed.savedAt) < maxAgeMs))
+  } catch {
+    return false
+  }
+}
+
 export function setHomeCache(key, data) {
   if (typeof window === 'undefined' || data === undefined) return
   try {

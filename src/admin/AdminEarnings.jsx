@@ -102,7 +102,6 @@ export default function AdminEarnings() {
     if (isFresh && !isBackground) {
       setItems(cachedEarnings)
       setLoading(false)
-      loadData(true)
       return
     }
 

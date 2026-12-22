@@ -320,65 +320,51 @@ async function processAutomatedCustomerReminders(firestore, messaging, todayIst)
     const twoDaysAgoMin = new Date(nowIst.getTime() - 60 * 60 * 1000) // 60 hours ago
     const twoDaysAgoMax = new Date(nowIst.getTime() - 36 * 60 * 1000) // 36 hours ago
 
-    // Get all user IDs/emails that have ever made any booking
-    const allBookedUserIds = new Set()
-    const allBookedEmails = new Set()
+    // Only query bookings/boardingBookings for users who joined within the Day-2 window
+    const recentProfilesSnap = await firestore.collection('profiles')
+      .where('createdAt', '>=', twoDaysAgoMin)
+      .where('createdAt', '<=', twoDaysAgoMax)
+      .get()
 
-    const allBookingsSnap = await firestore.collection('bookings').select('userId', 'userEmail').get()
-    allBookingsSnap.forEach(d => {
-      const b = d.data()
-      if (b?.userId && b.userId !== 'walkin') allBookedUserIds.add(String(b.userId).trim())
-      if (b?.userEmail) allBookedEmails.add(String(b.userEmail).trim().toLowerCase())
-    })
+    const eligibleNewProfiles = recentProfilesSnap.docs
+      .map(docSnap => ({ id: docSnap.id, ...docSnap.data() }))
+      .filter(profile => {
+        const uid = String(profile.id || profile.userId || '').trim()
+        const email = String(profile.email || '').trim().toLowerCase()
+        return uid && email !== ENV_ADMIN_EMAIL && profile.welcomeReminderSent !== true
+      })
 
-    const allBoardingSnap = await firestore.collection('boardingBookings').select('userId', 'userEmail').get()
-    allBoardingSnap.forEach(d => {
-      const b = d.data()
-      if (b?.userId && b.userId !== 'walkin') allBookedUserIds.add(String(b.userId).trim())
-      if (b?.userEmail) allBookedEmails.add(String(b.userEmail).trim().toLowerCase())
-    })
-
-    const profilesSnap = await firestore.collection('profiles').get()
-
-    for (const docSnap of profilesSnap.docs) {
-      const profile = { id: docSnap.id, ...docSnap.data() }
+    for (const profile of eligibleNewProfiles) {
       const uid = String(profile.id || profile.userId || '').trim()
       const email = String(profile.email || '').trim().toLowerCase()
-      if (!uid || email === ENV_ADMIN_EMAIL) continue
 
-      // Skip if user has ever booked before
-      if (allBookedUserIds.has(uid) || allBookedEmails.has(email)) continue
+      const [gByUid, bByUid] = await Promise.all([
+        firestore.collection('bookings').where('userId', '==', uid).limit(1).get(),
+        firestore.collection('boardingBookings').where('userId', '==', uid).limit(1).get(),
+      ])
+      if (!gByUid.empty || !bByUid.empty) continue
 
-      // Skip if welcome reminder was already sent
-      if (profile.welcomeReminderSent === true) continue
+      const welcomeTitle = 'Welcome to Paw Paw Salon! 🐾'
+      const welcomeBody = 'Treat your furry best friend to a relaxing spa bath & grooming session. Tap to book your pet\'s first visit!'
+      const actionUrl = '/book'
 
-      const createdAt = profile.createdAt?.toDate ? profile.createdAt.toDate() : (profile.updatedAt?.toDate ? profile.updatedAt.toDate() : null)
-      if (!createdAt || isNaN(createdAt.getTime())) continue
+      await sendCustomerPushAndInApp(firestore, messaging, {
+        userId: uid,
+        userEmail: email,
+        title: welcomeTitle,
+        body: welcomeBody,
+        actionUrl,
+        type: 'welcome_reminder',
+        tag: `pawpaw-welcome-${uid}`,
+      })
 
-      // If user joined between 36 and 60 hours ago (~Day 2)
-      if (createdAt >= twoDaysAgoMin && createdAt <= twoDaysAgoMax) {
-        const welcomeTitle = 'Welcome to Paw Paw Salon! 🐾'
-        const welcomeBody = 'Treat your furry best friend to a relaxing spa bath & grooming session. Tap to book your pet\'s first visit!'
-        const actionUrl = '/book'
+      await firestore.collection('profiles').doc(profile.id).update({
+        welcomeReminderSent: true,
+        welcomeReminderSentAt: new Date(),
+      })
 
-        await sendCustomerPushAndInApp(firestore, messaging, {
-          userId: uid,
-          userEmail: email,
-          title: welcomeTitle,
-          body: welcomeBody,
-          actionUrl,
-          type: 'welcome_reminder',
-          tag: `pawpaw-welcome-${uid}`,
-        })
-
-        await firestore.collection('profiles').doc(docSnap.id).update({
-          welcomeReminderSent: true,
-          welcomeReminderSentAt: new Date(),
-        })
-
-        results.welcomeRemindersSent++
-        results.details.push({ type: 'welcome_reminder', userId: uid, email })
-      }
+      results.welcomeRemindersSent++
+      results.details.push({ type: 'welcome_reminder', userId: uid, email })
     }
 
   } catch (err) {
@@ -446,11 +432,14 @@ export default async function handler(req, res) {
       }
     })
 
-    // 2. Query active pet boardings for today
+    // 2. Query active pet boardings for today (bounded)
     let activeBoardingCount = 0
     try {
       const boardingCol = firestore.collection('boardingBookings')
-      const boardingSnap = await boardingCol.where('status', 'in', ['pending', 'confirmed', 'checked_in']).get()
+      const boardingSnap = await boardingCol
+        .where('status', 'in', ['pending', 'confirmed', 'checked_in'])
+        .limit(200)
+        .get()
 
       boardingSnap.forEach((docSnap) => {
         const bData = docSnap.data()

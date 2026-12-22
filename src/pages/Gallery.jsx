@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { collection, getDocs } from 'firebase/firestore'
+import { collection, getDocs, limit, query } from 'firebase/firestore'
 import { Grid2X2, Play, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { db } from '../firebase'
 import Spinner from '../components/Spinner'
@@ -57,7 +57,7 @@ export default function Gallery() {
     async function fetchGallery() {
       setLoading(true)
       try {
-        const snap = await getDocs(collection(db, 'gallery'))
+        const snap = await getDocs(query(collection(db, 'gallery'), limit(120)))
         const mapped = snap.docs.map(mapDoc)
         setItems(sortGalleryItems(mapped))
       } catch (error) {

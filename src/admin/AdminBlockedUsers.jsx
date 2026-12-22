@@ -1,6 +1,6 @@
 // src/admin/AdminBlockedUsers.jsx
 import { useEffect, useMemo, useState } from 'react'
-import { collection, doc, getDocs, serverTimestamp, setDoc } from 'firebase/firestore'
+import { collection, doc, getDocs, limit, query, serverTimestamp, setDoc, where } from 'firebase/firestore'
 import { Phone, Search, ShieldCheck } from 'lucide-react'
 import { db } from '../firebase'
 import Spinner from '../components/Spinner'
@@ -29,12 +29,17 @@ export default function AdminBlockedUsers() {
   async function fetchBlockedUsers() {
     setLoading(true)
     try {
-      const [profileSnap, bookingSnap] = await Promise.all([
-        getDocs(collection(db, 'profiles')),
-        getDocs(collection(db, 'bookings')),
-      ])
-      setProfiles(profileSnap.docs.map(item => ({ id: item.id, ...item.data() })))
-      setBookings(bookingSnap.docs.map(item => ({ id: item.id, ...item.data() })))
+      const profileSnap = await getDocs(query(collection(db, 'profiles'), where('blocked', '==', true)))
+      const blockedProfiles = profileSnap.docs.map(item => ({ id: item.id, ...item.data() }))
+      setProfiles(blockedProfiles)
+
+      if (blockedProfiles.length > 0) {
+        const blockedIds = blockedProfiles.map(p => p.id).slice(0, 10)
+        const bookingSnap = await getDocs(query(collection(db, 'bookings'), where('userId', 'in', blockedIds), limit(100)))
+        setBookings(bookingSnap.docs.map(item => ({ id: item.id, ...item.data() })))
+      } else {
+        setBookings([])
+      }
       setError('')
     } catch (err) {
       setError(err.message || 'Could not load blocked users.')
