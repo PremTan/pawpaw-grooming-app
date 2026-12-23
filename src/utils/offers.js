@@ -1,38 +1,53 @@
 // src/utils/offers.js
-import { collection, doc, getDocs, getDoc, query, where } from 'firebase/firestore'
+import { collection, doc, getDocs, getDoc, limit, query, where } from 'firebase/firestore'
+
+let cachedOffersList = null
+let cachedOffersTime = 0
+const OFFERS_CACHE_TTL_MS = 5 * 60 * 1000
+
+export function clearOffersCache() {
+  cachedOffersList = null
+  cachedOffersTime = 0
+}
 
 /**
  * Fetch all active and currently valid offers.
  * Reads from 'settings/offers' first (guaranteed permitted in live Firestore rules),
- * falling back to the 'offers' collection.
+ * falling back to the 'offers' collection, with a 5-minute memory cache.
  */
-export async function fetchActiveOffers(db) {
+export async function fetchActiveOffers(db, forceRefresh = false) {
+  const now = Date.now()
   const today = new Date().toISOString().slice(0, 10)
+  const filterValid = (items) =>
+    items.filter(offer => {
+      if (!offer || offer.isActive === false) return false
+      if (offer.validFrom && offer.validFrom > today) return false
+      if (offer.validUntil && offer.validUntil < today) return false
+      return true
+    })
+
+  if (!forceRefresh && cachedOffersList && (now - cachedOffersTime < OFFERS_CACHE_TTL_MS)) {
+    return filterValid(cachedOffersList)
+  }
+
   try {
     // 1. Try reading from settings/offers
     const settingsSnap = await getDoc(doc(db, 'settings', 'offers'))
     if (settingsSnap.exists()) {
       const data = settingsSnap.data()
       if (Array.isArray(data?.list)) {
-        return data.list.filter(offer => {
-          if (!offer || offer.isActive === false) return false
-          if (offer.validFrom && offer.validFrom > today) return false
-          if (offer.validUntil && offer.validUntil < today) return false
-          return true
-        })
+        cachedOffersList = data.list
+        cachedOffersTime = now
+        return filterValid(cachedOffersList)
       }
     }
 
     // 2. Fallback to /offers collection
-    const q = query(collection(db, 'offers'), where('isActive', '==', true))
+    const q = query(collection(db, 'offers'), where('isActive', '==', true), limit(50))
     const snap = await getDocs(q)
-    return snap.docs
-      .map(docSnap => ({ id: docSnap.id, ...docSnap.data() }))
-      .filter(offer => {
-        if (offer.validFrom && offer.validFrom > today) return false
-        if (offer.validUntil && offer.validUntil < today) return false
-        return true
-      })
+    cachedOffersList = snap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() }))
+    cachedOffersTime = now
+    return filterValid(cachedOffersList)
   } catch (err) {
     console.error('[offers] Failed to fetch active offers:', err)
     return []
@@ -120,51 +135,43 @@ export function calculateDiscount(offer, subtotal, { serviceType } = {}) {
  * Checks bookings, boardingBookings, or both depending on serviceType.
  * @returns {Promise<boolean>} true if first-time, false if returning customer
  */
-export async function checkFirstTimeCustomer(db, { userId, phone, serviceType = 'all' } = {}) {
+export async function checkFirstTimeCustomer(db, { userId, phone, serviceType = 'all', isAdmin = false } = {}) {
   if (!db) return true
   try {
     // 1. Check by userId if authenticated
     if (userId && userId !== 'walkin' && userId !== 'walkin@offline') {
       if (serviceType === 'grooming' || serviceType === 'all') {
-        const qGroom = query(collection(db, 'bookings'), where('userId', '==', userId))
+        const qGroom = query(collection(db, 'bookings'), where('userId', '==', userId), limit(10))
         const snap = await getDocs(qGroom)
         const hasPast = snap.docs.some(d => d.data().status !== 'cancelled')
         if (hasPast) return false
       }
 
       if (serviceType === 'boarding' || serviceType === 'all') {
-        const qBoard = query(collection(db, 'boardingBookings'), where('userId', '==', userId))
+        const qBoard = query(collection(db, 'boardingBookings'), where('userId', '==', userId), limit(10))
         const snap = await getDocs(qBoard)
         const hasPast = snap.docs.some(d => !['cancelled'].includes(d.data().status))
         if (hasPast) return false
       }
     }
 
-    // 2. Check by phone number
-    const cleanPhone = String(phone || '').replace(/\D/g, '')
+    // 2. Bounded lookup by phone number variants (avoids full collection scan)
+    const rawPhone = String(phone || '').trim()
+    const cleanPhone = rawPhone.replace(/\D/g, '')
     if (cleanPhone && cleanPhone.length >= 10) {
       const last10 = cleanPhone.slice(-10)
+      const phoneVariants = Array.from(new Set([rawPhone, cleanPhone, last10, `+91${last10}`, `91${last10}`].filter(Boolean))).slice(0, 10)
 
       if (serviceType === 'grooming' || serviceType === 'all') {
-        const snapGroom = await getDocs(collection(db, 'bookings'))
-        const match = snapGroom.docs.some(d => {
-          const data = d.data()
-          if (data.status === 'cancelled') return false
-          const p = String(data.phone || '').replace(/\D/g, '')
-          return p.endsWith(last10)
-        })
-        if (match) return false
+        const qGroomPhone = query(collection(db, 'bookings'), where('phone', 'in', phoneVariants), limit(5))
+        const snapGroom = await getDocs(qGroomPhone)
+        if (snapGroom.docs.some(d => d.data().status !== 'cancelled')) return false
       }
 
-      if (serviceType === 'boarding' || serviceType === 'all') {
-        const snapBoard = await getDocs(collection(db, 'boardingBookings'))
-        const match = snapBoard.docs.some(d => {
-          const data = d.data()
-          if (['cancelled'].includes(data.status)) return false
-          const p = String(data.phone || '').replace(/\D/g, '')
-          return p.endsWith(last10)
-        })
-        if (match) return false
+      if (isAdmin && (serviceType === 'boarding' || serviceType === 'all')) {
+        const qBoardPhone = query(collection(db, 'boardingBookings'), where('phone', 'in', phoneVariants), limit(5))
+        const snapBoard = await getDocs(qBoardPhone)
+        if (snapBoard.docs.some(d => !['cancelled'].includes(d.data().status))) return false
       }
     }
 

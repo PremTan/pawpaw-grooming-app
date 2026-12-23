@@ -1,7 +1,7 @@
 // src/pages/MyBookings.jsx
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { collection, query, where, orderBy, getDocs, doc, setDoc, updateDoc, addDoc, serverTimestamp, Timestamp, onSnapshot } from 'firebase/firestore'
+import { collection, query, where, orderBy, limit, getDocs, doc, setDoc, updateDoc, addDoc, serverTimestamp, Timestamp, onSnapshot } from 'firebase/firestore'
 import {
   AlertCircle,
   ArrowRight,
@@ -57,7 +57,7 @@ import Spinner from '../components/Spinner'
 import ConfirmModal from '../components/ConfirmModal'
 import Toast from '../components/Toast'
 import { fetchBookingSettings, getAvailabilityForDate, getBookingTypeLabel, getPaymentModeLabel, getPaymentOptionLabel, getCachedBookingSettings } from '../utils/bookingSettings'
-import { SERVICES, buildWhatsAppMessage } from '../utils/services'
+import { SERVICES, buildWhatsAppMessage, formatSlot, normalizeSlotString } from '../utils/services'
 import { buildServiceCatalog } from '../utils/serviceCatalog'
 import { fetchBusinessInfo } from '../utils/businessInfo'
 import { buildBoardingWhatsAppMessage, DEFAULT_HOSTEL_ADDRESS, DEFAULT_HOSTEL_MAP_URL } from '../utils/boardingSettings'
@@ -213,22 +213,6 @@ function formatDateTime(value) {
   const date = value?.toDate ? value.toDate() : value instanceof Date ? value : null
   if (!date) return '-'
   return date.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\b(am|pm)\b/i, value => value.toUpperCase())
-}
-
-function formatSlot(value) {
-  const text = String(value || '').trim()
-  let match = text.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i)
-  if (match) {
-    let hour = Number(match[1])
-    const minute = Number(match[2])
-    const suffix = match[3].toUpperCase()
-    if (suffix === 'PM' && hour !== 12) hour += 12
-    if (suffix === 'AM' && hour === 12) hour = 0
-    return formatDateTime(new Date(2000, 0, 1, hour, minute)).replace(/^\d+ \w+ \d+,\s*/, '')
-  }
-  match = text.match(/^(\d{1,2}):(\d{2})$/)
-  if (!match) return text || '-'
-  return formatDateTime(new Date(2000, 0, 1, Number(match[1]), Number(match[2]))).replace(/^\d+ \w+ \d+,\s*/, '')
 }
 
 function formatAppointmentStart(booking) {
@@ -713,7 +697,7 @@ export default function MyBookings() {
     if (user?.uid) {
       fetchBoardings()
     }
-  }, [user])
+  }, [user?.uid])
 
   const cancelBoardingBooking = async () => {
     if (!boardingCancelTarget || !boardingCancelReason.trim()) return
@@ -754,7 +738,7 @@ export default function MyBookings() {
     }
 
     setWalkingLoading(true)
-    const q = query(collection(db, 'walkingBookings'), where('userId', '==', user.uid))
+    const q = query(collection(db, 'walkingBookings'), where('userId', '==', user.uid), limit(40))
 
     const unsub = onSnapshot(
       q,
@@ -1060,7 +1044,8 @@ export default function MyBookings() {
         const q = query(
           collection(db, 'bookings'),
           where('date', '==', rescheduleDate),
-          where('status', 'in', ['pending', 'confirmed', 'completed'])
+          where('status', 'in', ['pending', 'confirmed', 'completed']),
+          limit(50)
         )
         const snap = await getDocs(q)
         const slotCounts = {}
@@ -1082,8 +1067,8 @@ export default function MyBookings() {
     async function loadCatalog() {
       try {
         const [packagesSnap, detailsSnap] = await Promise.all([
-          getDocs(collection(db, 'packages')),
-          getDocs(collection(db, 'serviceDetails')),
+          getDocs(query(collection(db, 'packages'), limit(40))),
+          getDocs(query(collection(db, 'serviceDetails'), limit(40))),
         ])
         const details = {}
         detailsSnap.docs.forEach(docItem => {
@@ -1114,7 +1099,7 @@ export default function MyBookings() {
       setLoading(false)
     }
     fetch()
-  }, [user])
+  }, [user?.uid])
 
   const filtered = useMemo(
     () => filter === 'all' ? bookings : bookings.filter(booking => booking.status === filter),
@@ -1308,24 +1293,26 @@ export default function MyBookings() {
     })() : null
     setReschedulingId(rescheduleTarget.id)
     try {
+      const normalizedNewSlot = normalizeSlotString(rescheduleSlot)
+      const normalizedPrevSlot = normalizeSlotString(previousSlot)
       const history = Array.isArray(rescheduleTarget.rescheduleHistory) ? rescheduleTarget.rescheduleHistory : []
       const patch = {
         date: rescheduleDate,
-        slot: rescheduleSlot,
+        slot: normalizedNewSlot,
         status: 'pending',
         updatedAt: serverTimestamp(),
         rescheduleCount: Number(rescheduleTarget.rescheduleCount || 0) + 1,
         rescheduledAt: serverTimestamp(),
         rescheduledBy: 'user',
         previousDate,
-        previousSlot,
+        previousSlot: normalizedPrevSlot,
         rescheduleHistory: [
           ...history,
           {
             previousDate,
-            previousSlot,
+            previousSlot: normalizedPrevSlot,
             newDate: rescheduleDate,
-            newSlot: rescheduleSlot,
+            newSlot: normalizedNewSlot,
             rescheduledAt: new Date().toISOString(),
             rescheduledBy: 'user',
             previousStatus: rescheduleTarget.status,

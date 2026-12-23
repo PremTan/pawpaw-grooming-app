@@ -15,10 +15,10 @@ import { fetchBoardingSettings, getCachedBoardingSettings } from '../utils/board
 import { fetchWalkingSettings, getCachedWalkingSettings } from '../utils/walkingSettings'
 import { buildGeneralWhatsAppMessage, fetchBusinessInfo } from '../utils/businessInfo'
 import { optimizeCloudinary } from '../utils/imageOptimizer'
-import { getHomeCache, setHomeCache, preloadImage, prefetchImages } from '../utils/homeCache'
+import { getHomeCache, isHomeCacheFresh, setHomeCache, preloadImage, prefetchImages } from '../utils/homeCache'
 import { useAuth } from '../context/AuthContext'
 import { useNotifications } from '../context/NotificationContext'
-import { BOOKING_STATUS } from '../utils/services'
+import { BOOKING_STATUS, formatSlot, normalizeSlotString } from '../utils/services'
 import boardingHeroPets from '../assets/boarding-hero-pets.png'
 import boardingDogAvatar from '../assets/boarding-dog-avatar.png'
 import boardingCatAvatar from '../assets/boarding-cat-avatar.png'
@@ -362,7 +362,7 @@ function HeroSlider() {
   const images = heroImages || []
 
   const heroBoardingMin = useMemo(() => {
-    const list = [boardingSettings?.catDailyRate, boardingSettings?.dogDailyRate, boardingSettings?.otherDailyRate]
+    const list = [boardingSettings?.catDailyRate, boardingSettings?.dogDailyRate]
       .map(Number)
       .filter(r => r > 0)
     return list.length ? Math.min(...list) : null
@@ -386,6 +386,9 @@ function HeroSlider() {
   }
 
   useEffect(() => {
+    if (cachedHeroImages && isHomeCacheFresh('heroImages', HOME_SECTIONS_TTL)) {
+      return
+    }
     async function fetchHeroImages() {
       try {
         const snap = await getDoc(doc(db, 'settings', 'heroImages'))
@@ -537,7 +540,8 @@ function HeroSlider() {
         const q = query(
           collection(db, 'bookings'),
           where('date', '==', rescheduleDate),
-          where('status', 'in', [BOOKING_STATUS.PENDING, BOOKING_STATUS.CONFIRMED, BOOKING_STATUS.COMPLETED])
+          where('status', 'in', [BOOKING_STATUS.PENDING, BOOKING_STATUS.CONFIRMED, BOOKING_STATUS.COMPLETED]),
+          limit(50)
         )
         const snap = await getDocs(q)
         const slotCounts = {}
@@ -658,18 +662,20 @@ function HeroSlider() {
       return Number.isNaN(date.getTime()) ? null : date
     })() : null
 
+    const normalizedNewSlot = normalizeSlotString(rescheduleSlot)
+    const normalizedPrevSlot = normalizeSlotString(previousSlot)
     setReschedulingId(rescheduleTarget.id)
     try {
       const patch = {
         date: rescheduleDate,
-        slot: rescheduleSlot,
+        slot: normalizedNewSlot,
         status: 'pending',
         updatedAt: serverTimestamp(),
         rescheduleCount: Number(rescheduleTarget.rescheduleCount || 0) + 1,
         rescheduledAt: serverTimestamp(),
         rescheduledBy: 'user',
         previousDate,
-        previousSlot,
+        previousSlot: normalizedPrevSlot,
         bookingStartAt: newBookingStart ? Timestamp.fromDate(newBookingStart) : null,
       }
       await updateDoc(doc(db, 'bookings', rescheduleTarget.id), patch)
@@ -679,7 +685,7 @@ function HeroSlider() {
           userEmail: ADMIN_EMAIL || '',
           toAdmin: true,
           title: 'Appointment rescheduled',
-          message: `${rescheduleTarget.petName || 'Pet'} (${rescheduleTarget.serviceName || 'Grooming'}) was moved from ${previousDate} at ${previousSlot} to ${rescheduleDate} at ${rescheduleSlot}.`,
+          message: `${rescheduleTarget.petName || 'Pet'} (${rescheduleTarget.serviceName || 'Grooming'}) was moved from ${previousDate} at ${formatSlot(normalizedPrevSlot)} to ${rescheduleDate} at ${formatSlot(normalizedNewSlot)}.`,
           type: 'rescheduled',
           bookingId: rescheduleTarget.id,
           actionUrl: `/admin/bookings/${rescheduleTarget.id}`,
@@ -882,6 +888,7 @@ function HeroSlider() {
               )
             })()}
           </div>
+
           <div className="mobile-hero-actions">
             {!isGroomingClosed ? (
               <Link to="/book" className="btn btn-primary"><Calendar size={16} /> Book Appointment</Link>
@@ -894,6 +901,12 @@ function HeroSlider() {
           </div>
         </div>
         </div>
+
+
+
+
+
+
 
         {/* Pet Boarding — Your Pet's Home Away From Home (Matches Reference Mockup) */}
         <section className="home-boarding-section" aria-label="Pet Boarding Suites">
@@ -2207,6 +2220,12 @@ export default function Home() {
   }, [])
 
   useEffect(() => {
+    if (
+      cachedHomeSectionsData &&
+      ((Date.now() - cachedHomeSectionsTime < HOME_SECTIONS_TTL) || isHomeCacheFresh('sections_data', HOME_SECTIONS_TTL))
+    ) {
+      return
+    }
     async function fetchStats() {
       const [
         reviewsResult,
@@ -2219,14 +2238,14 @@ export default function Home() {
         teamResult,
         teamSettingsResult,
       ] = await Promise.allSettled([
-        getDocs(collection(db, 'reviews')),
-        getDocs(collection(db, 'gallery')),
-        getDocs(collection(db, 'serviceDetails')),
-        getDocs(collection(db, 'packages')),
+        getDocs(query(collection(db, 'reviews'), limit(50))),
+        getDocs(query(collection(db, 'gallery'), limit(40))),
+        getDocs(query(collection(db, 'serviceDetails'), limit(40))),
+        getDocs(query(collection(db, 'packages'), limit(30))),
         getDoc(doc(db, 'settings', 'whyChooseUs')),
         getDoc(doc(db, 'settings', 'homeStats')),
         fetchBusinessInfo(db),
-        getDocs(collection(db, 'teamMembers')),
+        getDocs(query(collection(db, 'teamMembers'), limit(30))),
         getDoc(doc(db, 'settings', 'teamSection')),
       ])
 
@@ -2269,14 +2288,10 @@ export default function Home() {
 
         let fallbackBookingsCount = publicStats.totalBookings
         let fallbackReviewsCount = publicStats.totalReviews
-        if (fallbackBookingsCount === undefined || fallbackReviewsCount === undefined) {
+        if (fallbackReviewsCount === undefined) {
           try {
-            const [bCountSnap, rCountSnap] = await Promise.allSettled([
-              getCountFromServer(collection(db, 'bookings')),
-              getCountFromServer(collection(db, 'reviews')),
-            ])
-            if (bCountSnap.status === 'fulfilled') fallbackBookingsCount = bCountSnap.value.data().count
-            if (rCountSnap.status === 'fulfilled') fallbackReviewsCount = rCountSnap.value.data().count
+            const rCountSnap = await getCountFromServer(collection(db, 'reviews'))
+            fallbackReviewsCount = rCountSnap.data().count
           } catch { }
         }
 
@@ -2426,6 +2441,7 @@ export default function Home() {
           footerInfo: loadedFooter,
         }
         cachedHomeSectionsData = homeSectionsSnapshot
+        cachedHomeSectionsTime = Date.now()
         setHomeCache('sections_data', homeSectionsSnapshot)
       } catch { }
     }
@@ -2659,8 +2675,8 @@ export default function Home() {
     return `${homeWalkingDurations.map(d => d.duration).join(' / ')} Mins`
   }, [homeWalkingDurations])
   const homeMinBoardingPrice = useMemo(() => {
-    const list = [boardingSettings?.catDailyRate, boardingSettings?.dogDailyRate, boardingSettings?.otherDailyRate].map(Number).filter(r => r > 0)
-    return list.length ? Math.min(...list) : 600
+    const list = [boardingSettings?.catDailyRate, boardingSettings?.dogDailyRate].map(Number).filter(r => r > 0)
+    return list.length ? Math.min(...list) : null
   }, [boardingSettings])
 
   const shownServices = [
@@ -2678,7 +2694,7 @@ export default function Home() {
       id: 'pet-boarding',
       name: 'Pet Boarding',
       description: 'Safe, cozy overnight stay and daycare with 24/7 loving care.',
-      price: `From Rs. ${homeMinBoardingPrice} / day`,
+      price: homeMinBoardingPrice ? `From Rs. ${homeMinBoardingPrice} / day` : 'Pet Hostelling',
       duration: 'Pet Hostelling',
       icon: <Hotel size={30} />,
       iconImageUrl: boardingSettings?.bannerImageUrl || boardingHeroPets,
@@ -2705,7 +2721,7 @@ export default function Home() {
     return <MessageCircle size={18} />
   }
   return (
-    <div ref={homeContainerRef} style={{ background: 'var(--bg)' }}>
+    <div ref={homeContainerRef} style={{ background: 'var(--bg)', overflowX: 'clip' }}>
       <div
         ref={scrollBarRef}
         aria-hidden="true"

@@ -10,6 +10,7 @@ import {
   updateDoc,
   setDoc,
   addDoc,
+  limit,
   orderBy,
   serverTimestamp,
   deleteDoc,
@@ -258,14 +259,19 @@ export default function AdminWalking() {
       if (isMounted) setLoadingBookings(false)
     }, 4500)
 
-    const q = query(collection(db, 'walkingBookings'), orderBy('createdAt', 'desc'))
+    const q = query(collection(db, 'walkingBookings'), orderBy('createdAt', 'desc'), limit(200))
 
     let unsub = null
-    try {
-      unsub = onSnapshot(
-        q,
+    const attachListener = (targetQuery, onErrorCb) =>
+      onSnapshot(
+        targetQuery,
         (snap) => {
           const list = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+          list.sort((a, b) => {
+            const bTime = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0
+            const aTime = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0
+            return bTime - aTime
+          })
           cachedWalkingBookings = list
           cachedWalkingTime = Date.now()
           clearTimeout(safetyTimer)
@@ -275,38 +281,31 @@ export default function AdminWalking() {
             syncWalkingLiveStats(db, list).catch(() => {})
           }
         },
-        () => {
-          // Fallback snapshot without composite ordering
-          try {
-            unsub = onSnapshot(
-              collection(db, 'walkingBookings'),
-              (snap) => {
-                const list = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-                list.sort((a, b) => {
-                  const bTime = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0
-                  const aTime = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0
-                  return bTime - aTime
-                })
-                cachedWalkingBookings = list
-                cachedWalkingTime = Date.now()
-                clearTimeout(safetyTimer)
-                if (isMounted) {
-                  setBookings(list)
-                  setLoadingBookings(false)
-                  syncWalkingLiveStats(db, list).catch(() => {})
-                }
-              },
-              () => {
-                clearTimeout(safetyTimer)
-                if (isMounted) setLoadingBookings(false)
-              }
-            )
-          } catch {
-            clearTimeout(safetyTimer)
-            if (isMounted) setLoadingBookings(false)
-          }
-        }
+        onErrorCb
       )
+
+    try {
+      unsub = attachListener(q, () => {
+        if (!isMounted) return
+        if (unsub) unsub()
+        try {
+          const fallbackUnsub = attachListener(
+            query(collection(db, 'walkingBookings'), limit(200)),
+            () => {
+              clearTimeout(safetyTimer)
+              if (isMounted) setLoadingBookings(false)
+            }
+          )
+          if (!isMounted) {
+            fallbackUnsub()
+          } else {
+            unsub = fallbackUnsub
+          }
+        } catch {
+          clearTimeout(safetyTimer)
+          if (isMounted) setLoadingBookings(false)
+        }
+      })
     } catch {
       loadBookings()
       clearTimeout(safetyTimer)

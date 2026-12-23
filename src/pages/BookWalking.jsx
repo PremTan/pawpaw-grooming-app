@@ -1,7 +1,7 @@
 // src/pages/BookWalking.jsx
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { collection, addDoc, getDocs, getDoc, query, where, serverTimestamp, doc, setDoc } from 'firebase/firestore'
+import { collection, addDoc, getDocs, getDoc, limit, query, where, serverTimestamp, doc, setDoc } from 'firebase/firestore'
 import { format, addDays, startOfToday } from 'date-fns'
 import { ADMIN_EMAIL, db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
@@ -440,7 +440,8 @@ export default function BookWalking() {
       try {
         const q = query(
           collection(db, 'walkingBookings'),
-          where('date', '==', form.date)
+          where('date', '==', form.date),
+          limit(50)
         )
         const snap = await getDocs(q)
         if (cancelled) return

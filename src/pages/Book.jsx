@@ -1,10 +1,10 @@
 // src/pages/Book.jsx
 import { useState, useEffect, useRef } from 'react'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
-import { collection, addDoc, getDocs, onSnapshot, query, where, serverTimestamp, doc, getDoc, setDoc, Timestamp } from 'firebase/firestore'
+import { collection, addDoc, getDocs, limit, query, where, serverTimestamp, doc, getDoc, setDoc, Timestamp } from 'firebase/firestore'
 import { ADMIN_EMAIL, db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
-import { PET_TYPES, DOG_BREEDS, CAT_BREEDS, BOOKING_STATUS, buildWhatsAppMessage } from '../utils/services'
+import { PET_TYPES, DOG_BREEDS, CAT_BREEDS, BOOKING_STATUS, buildWhatsAppMessage, normalizeSlotString } from '../utils/services'
 import { ArrowRight, Calendar, Clock, CheckCircle, ChevronLeft, Home, MessageCircle, Package as PackageIcon, PawPrint, Plus, Store, Tag, X, Check, ShieldAlert, Hourglass, IndianRupee } from 'lucide-react'
 import { format, addDays, startOfToday } from 'date-fns'
 import { fetchBookingSettings, getAvailabilityForDate, getBookingTypeLabel, getPaymentModeLabel, getCachedBookingSettings } from '../utils/bookingSettings'
@@ -134,8 +134,8 @@ export default function Book() {
     async function init() {
       try {
         const [pSnap, dSnap] = await Promise.all([
-          getDocs(collection(db, 'packages')),
-          getDocs(collection(db, 'serviceDetails')),
+          getDocs(query(collection(db, 'packages'), limit(40))),
+          getDocs(query(collection(db, 'serviceDetails'), limit(40))),
         ])
         const details = {}
         dSnap.docs.forEach(d => { details[d.id] = { id: d.id, ...d.data() } })
@@ -221,24 +221,19 @@ export default function Book() {
     fetchSuperCoinSettings(db).then(setSuperCoinsSettings).catch(() => {})
   }, [])
 
-  // Fetch booked slots
+  const bookedSlotCacheRef = useRef(new Map())
+
+  // Fetch booked slots once per date (with 20s short cache) instead of keeping an active listener
   useEffect(() => {
     if (!form.date) {
       setBookedSlots([])
       return
     }
-    const q = query(
-      collection(db, 'bookings'),
-      where('date', '==', form.date)
-    )
-    const unsubscribe = onSnapshot(q, (snap) => {
+    let cancelled = false
+    const applySlotRows = (rows) => {
       const slotCounts = {}
-      snap.docs
-        .map(d => d.data())
-        .filter(b => {
-          const status = String(b.status || '').toLowerCase()
-          return status !== BOOKING_STATUS.CANCELLED
-        })
+      rows
+        .filter(b => String(b.status || '').toLowerCase() !== BOOKING_STATUS.CANCELLED)
         .forEach(b => {
           const slot = String(b.slot || '').trim()
           if (!slot) return
@@ -248,11 +243,34 @@ export default function Book() {
       const nextBooked = Object.entries(slotCounts).filter(([, count]) => count >= capacity).map(([slot]) => slot)
       setBookedSlots(nextBooked)
       setForm(prev => (prev.slot && nextBooked.includes(prev.slot) ? { ...prev, slot: '' } : prev))
-    }, () => {
-      setBookedSlots([])
-    })
-    return () => unsubscribe()
-  }, [form.date, form.bookingType, bookingSettings?.slotCapacity])
+    }
+
+    const cachedEntry = bookedSlotCacheRef.current.get(form.date)
+    if (cachedEntry && (Date.now() - cachedEntry.ts < 20000)) {
+      applySlotRows(cachedEntry.rows)
+      return
+    }
+
+    const q = query(
+      collection(db, 'bookings'),
+      where('date', '==', form.date),
+      limit(60)
+    )
+    getDocs(q)
+      .then((snap) => {
+        if (cancelled) return
+        const rows = snap.docs.map(d => d.data())
+        bookedSlotCacheRef.current.set(form.date, { ts: Date.now(), rows })
+        applySlotRows(rows)
+      })
+      .catch(() => {
+        if (!cancelled) setBookedSlots([])
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [form.date, bookingSettings?.slotCapacity])
 
   const availability = bookingSettings
     ? getAvailabilityForDate(bookingSettings, form.date)
@@ -476,9 +494,10 @@ export default function Book() {
         return
       }
       const breed = form.customBreed || form.petBreed
-      const bookingStart = parseSlotStart(form.date, form.slot)
+      const normalizedSlot = normalizeSlotString(form.slot)
+      const bookingStart = parseSlotStart(form.date, normalizedSlot)
       const bookingData = {
-        ...form, serviceId: selectedServices[0] || '', petBreed: breed,
+        ...form, slot: normalizedSlot, serviceId: selectedServices[0] || '', petBreed: breed,
         petId: selectedPetId,
         petPhotoUrl: selectedPet?.photoUrl || '',
         petDob: selectedPet?.dob || '',

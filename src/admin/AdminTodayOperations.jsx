@@ -1,7 +1,7 @@
 // src/admin/AdminTodayOperations.jsx
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { collection, getDocs } from 'firebase/firestore'
+import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore'
 import { format, startOfToday } from 'date-fns'
 import {
   CalendarCheck,
@@ -103,9 +103,13 @@ export default function AdminTodayOperations() {
 
     try {
       const [gSnap, wSnap, bSnap] = await Promise.all([
-        getDocs(collection(db, 'bookings')),
-        getDocs(collection(db, 'walkingBookings')).catch(() => ({ docs: [] })),
-        getDocs(collection(db, 'boardingBookings')).catch(() => ({ docs: [] })),
+        getDocs(query(collection(db, 'bookings'), where('date', '==', today), limit(150))),
+        getDocs(query(collection(db, 'walkingBookings'), orderBy('createdAt', 'desc'), limit(150))).catch(() =>
+          getDocs(query(collection(db, 'walkingBookings'), limit(150))).catch(() => ({ docs: [] }))
+        ),
+        getDocs(query(collection(db, 'boardingBookings'), orderBy('createdAt', 'desc'), limit(150))).catch(() =>
+          getDocs(query(collection(db, 'boardingBookings'), limit(150))).catch(() => ({ docs: [] }))
+        ),
       ])
 
       const rawGrooming = gSnap.docs.map(d => ({ id: d.id, ...d.data() }))

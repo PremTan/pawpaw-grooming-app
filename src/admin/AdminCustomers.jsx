@@ -107,7 +107,6 @@ export default function AdminCustomers() {
       setBookings(cachedCustomersState.bookings)
       setProfiles(cachedCustomersState.profiles)
       setLoading(false)
-      fetchCustomers(true)
       return
     }
 

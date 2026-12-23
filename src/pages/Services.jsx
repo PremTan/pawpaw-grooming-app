@@ -1,7 +1,7 @@
 // src/pages/Services.jsx
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { collection, doc, getDoc, getDocs } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, limit, query } from 'firebase/firestore'
 import { ArrowRight, Calendar, Clock, Flame, Package, PawPrint, Phone, Star, TrendingUp, Footprints, CheckCircle2, MapPin, X, MessageCircle, Hotel, Utensils } from 'lucide-react'
 import { db } from '../firebase'
 import { buildServiceCatalog } from '../utils/serviceCatalog'
@@ -40,8 +40,8 @@ export default function Services() {
       try {
         const [statsSnap, pSnap, dSnap, businessInfo, walkingSet, boardingSet, bookingSet] = await Promise.all([
           getDoc(doc(db, 'settings', 'homeStats')),
-          getDocs(collection(db, 'packages')),
-          getDocs(collection(db, 'serviceDetails')),
+          getDocs(query(collection(db, 'packages'), limit(40))),
+          getDocs(query(collection(db, 'serviceDetails'), limit(40))),
           fetchBusinessInfo(db),
           fetchWalkingSettings(db),
           fetchBoardingSettings(db),

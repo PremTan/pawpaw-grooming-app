@@ -1,7 +1,7 @@
 // src/pages/Team.jsx
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { collection, doc, getDoc, getDocs, query, orderBy, setDoc, serverTimestamp } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, limit, query, orderBy, setDoc, serverTimestamp } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import Spinner from '../components/Spinner'
@@ -41,7 +41,7 @@ export default function Team() {
     async function fetchTeam() {
       try {
         const [teamSnap, settingsSnap] = await Promise.allSettled([
-          getDocs(query(collection(db, 'teamMembers'), orderBy('createdAt', 'desc'))),
+          getDocs(query(collection(db, 'teamMembers'), orderBy('createdAt', 'desc'), limit(40))),
           getDoc(doc(db, 'settings', 'teamSection')),
         ])
 
@@ -50,7 +50,7 @@ export default function Team() {
           rows = teamSnap.value.docs.map(d => ({ id: d.id, ...d.data() }))
         } else {
           try {
-            const fallbackSnap = await getDocs(collection(db, 'teamMembers'))
+            const fallbackSnap = await getDocs(query(collection(db, 'teamMembers'), limit(40)))
             rows = fallbackSnap.docs.map(d => ({ id: d.id, ...d.data() }))
           } catch {}
         }

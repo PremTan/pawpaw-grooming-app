@@ -198,6 +198,70 @@ export const BOOKING_STATUS = {
   CANCELLED: 'cancelled',
 }
 
+function extractSlotParts(value) {
+  if (value === null || value === undefined || value === '') return null
+
+  const dateObj = typeof value?.toDate === 'function'
+    ? value.toDate()
+    : value instanceof Date
+      ? value
+      : null
+  if (dateObj && !Number.isNaN(dateObj.getTime())) {
+    return { h24: dateObj.getHours(), minute: dateObj.getMinutes() }
+  }
+
+  const text = String(value).trim()
+  if (!text) return null
+
+  const amPmMatch = text.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)\b/i)
+  if (amPmMatch) {
+    let h24 = Number(amPmMatch[1])
+    const minute = Number(amPmMatch[2])
+    const suffix = amPmMatch[3].toUpperCase()
+    if (h24 >= 1 && h24 <= 12 && minute >= 0 && minute <= 59) {
+      if (suffix === 'PM' && h24 !== 12) h24 += 12
+      if (suffix === 'AM' && h24 === 12) h24 = 0
+      return { h24, minute }
+    }
+  }
+
+  const plain24 = text.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/)
+  if (plain24) {
+    const h24 = Number(plain24[1])
+    const minute = Number(plain24[2])
+    if (h24 >= 0 && h24 <= 23 && minute >= 0 && minute <= 59) {
+      return { h24, minute }
+    }
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}T/.test(text)) {
+    const parsed = new Date(text)
+    if (!Number.isNaN(parsed.getTime())) {
+      return { h24: parsed.getHours(), minute: parsed.getMinutes() }
+    }
+  }
+
+  return null
+}
+
+/** Normalizes any slot input to a plain 12h string matching bookingSettings slots ("07:00 PM"). */
+export function normalizeSlotString(value) {
+  const parts = extractSlotParts(value)
+  if (!parts) return String(value || '').trim()
+  const h12 = parts.h24 % 12 || 12
+  const suffix = parts.h24 >= 12 ? 'PM' : 'AM'
+  return `${String(h12).padStart(2, '0')}:${String(parts.minute).padStart(2, '0')} ${suffix}`
+}
+
+/** Formats any slot value as plain "7:00 PM" consistently across all browsers/OS (incl. iOS Safari). */
+export function formatSlot(value) {
+  const parts = extractSlotParts(value)
+  if (!parts) return String(value || '').trim() || '-'
+  const h12 = parts.h24 % 12 || 12
+  const suffix = parts.h24 >= 12 ? 'PM' : 'AM'
+  return `${h12}:${String(parts.minute).padStart(2, '0')} ${suffix}`
+}
+
 
 export const buildWhatsAppMessage = (booking, shopName = '') => {
   const source = booking.isWalkIn ? 'Walk-in' : 'Online'
@@ -214,7 +278,7 @@ export const buildWhatsAppMessage = (booking, shopName = '') => {
     (booking.visitCharge > 0 ? `*Visit Charge:* Rs ${booking.visitCharge}\n` : '') +
     (booking.estimatedTotal > 0 ? `*Estimated Total:* Rs ${booking.estimatedTotal}+\n` : '') +
     `*Date:* ${booking.date || '-'}\n` +
-    `*Time:* ${booking.slot || '-'}\n` +
+    `*Time:* ${booking.slot ? formatSlot(booking.slot) : '-'}\n` +
     (booking.notes ? `*Notes:* ${booking.notes}\n` : '') +
     `\n_Booking ID: #${(booking.id || '').slice(0, 8).toUpperCase()}_`
   )
